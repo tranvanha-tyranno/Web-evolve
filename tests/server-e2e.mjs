@@ -85,6 +85,16 @@ test("Full-stack E2E: Login, Admin console, real patient persistence, clean PDF 
     ]);
     assert.equal((await readFile(await pdf.path())).subarray(0, 4).toString(), "%PDF");
 
+    // Trợ lý AI tab renders cleanly on desktop & mobile without overflow
+    await page.getByRole("button", { name: "Trợ lý AI", exact: true }).first().click();
+    await page.getByText("Chưa cấu hình Base URL & API Key").waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      "ai chat mobile overflow",
+    );
+    await page.setViewportSize({ width: 1440, height: 960 });
+
     // Admin panel works: stats, create code, audit log, delete sample patient
     await page.getByRole("button", { name: "Quản trị", exact: true }).first().click();
     await page.locator(".admin-stats").waitFor();

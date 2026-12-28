@@ -16,6 +16,8 @@ import {
   Activity,
   Bot,
   Copy,
+  Sparkles,
+  Save,
 } from "lucide-react";
 import {
   adminOverview,
@@ -26,6 +28,9 @@ import {
   adminListSessions,
   adminRevokeOtherSessions,
   adminListAudit,
+  adminGetAiConfig,
+  adminSaveAiConfig,
+  adminTestAiConfig,
 } from "../data/remote.js";
 import { isSamplePatient } from "../domain/catalog.js";
 import { patientName } from "./patients.js";
@@ -71,26 +76,78 @@ export function Admin({ app, auth, render }) {
   const [rotatingId, setRotatingId] = useState(null);
   const [rotateValue, setRotateValue] = useState("");
 
+  const [aiBaseUrl, setAiBaseUrl] = useState("");
+  const [aiModel, setAiModel] = useState("");
+  const [aiApiKey, setAiApiKey] = useState("");
+  const [aiKeyHint, setAiKeyHint] = useState("");
+  const [aiConfigured, setAiConfigured] = useState(false);
+  const [showAiKey, setShowAiKey] = useState(false);
+  const [savingAi, setSavingAi] = useState(false);
+  const [testingAi, setTestingAi] = useState(false);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const [ov, cd, ss, au] = await Promise.all([
+      const [ov, cd, ss, au, ai] = await Promise.all([
         adminOverview(),
         adminListCodes(),
         adminListSessions(),
         adminListAudit(50),
+        adminGetAiConfig(),
       ]);
       setOverview(ov);
       setCodes(cd.codes || []);
       setSessions(ss.sessions || []);
       setLogs(au.logs || []);
+      setAiBaseUrl(ai.baseUrl || "");
+      setAiModel(ai.model || "");
+      setAiKeyHint(ai.apiKeyHint || "");
+      setAiConfigured(Boolean(ai.configured));
     } catch (err) {
       setError(err?.message || "Không tải được dữ liệu quản trị.");
     } finally {
       setLoading(false);
     }
   }, []);
+
+  async function saveAiSettings(e) {
+    e.preventDefault();
+    setSavingAi(true);
+    try {
+      const res = await adminSaveAiConfig({
+        baseUrl: aiBaseUrl.trim(),
+        model: aiModel.trim(),
+        ...(aiApiKey.trim() ? { apiKey: aiApiKey.trim() } : {}),
+      });
+      setAiApiKey("");
+      setAiBaseUrl(res.baseUrl || "");
+      setAiModel(res.model || "");
+      setAiKeyHint(res.apiKeyHint || "");
+      setAiConfigured(Boolean(res.configured));
+      toast("Đã lưu cấu hình AI Chat.");
+    } catch (err) {
+      toast(err?.message || "Không lưu được cấu hình AI.");
+    } finally {
+      setSavingAi(false);
+    }
+  }
+
+  async function testAiSettings() {
+    setTestingAi(true);
+    try {
+      const res = await adminTestAiConfig({
+        baseUrl: aiBaseUrl.trim(),
+        model: aiModel.trim(),
+        ...(aiApiKey.trim() ? { apiKey: aiApiKey.trim() } : {}),
+      });
+      toast(`Kết nối thành công tới model: ${res.model}`);
+    } catch (err) {
+      toast(err?.message || "Kiểm tra kết nối AI thất bại.");
+    } finally {
+      setTestingAi(false);
+    }
+  }
 
   useEffect(() => {
     void loadAll();
@@ -482,6 +539,89 @@ export function Admin({ app, auth, render }) {
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section className="card admin-section">
+        <div className="sectionhead">
+          <div>
+            <h3>
+              <Sparkles size={20} className="inline-icon" /> Cấu hình AI Chat (Base URL &amp; API Key)
+            </h3>
+            <p>
+              Hỗ trợ mọi nhà cung cấp chuẩn OpenAI Chat Completions để chat nhập liệu
+              trực tiếp ở mục <strong>Trợ lý AI</strong>.
+            </p>
+          </div>
+          <span className="status">
+            {aiConfigured ? "Đã cấu hình" : "Chưa cấu hình"}
+          </span>
+        </div>
+        <form className="ai-config-form" onSubmit={saveAiSettings}>
+          <div className="ai-config-grid">
+            <div className="field">
+              <label htmlFor="ai-base-url">Base URL</label>
+              <input
+                id="ai-base-url"
+                type="url"
+                placeholder="https://api.openai.com/v1"
+                value={aiBaseUrl}
+                onChange={(e) => setAiBaseUrl(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="ai-model">Model</label>
+              <input
+                id="ai-model"
+                type="text"
+                placeholder="Ví dụ: gpt-4o-mini, gpt-4.1, ..."
+                value={aiModel}
+                onChange={(e) => setAiModel(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="ai-api-key">
+                API Key {aiKeyHint && <span className="muted">(đang lưu: {aiKeyHint})</span>}
+              </label>
+              <div className="password-field">
+                <input
+                  id="ai-api-key"
+                  type={showAiKey ? "text" : "password"}
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  placeholder={aiKeyHint ? "Để trống để giữ key hiện tại" : "sk-..."}
+                  value={aiApiKey}
+                  onChange={(e) => setAiApiKey(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="bare toggle-secret"
+                  aria-label={showAiKey ? "Ẩn API Key" : "Hiện API Key"}
+                  onClick={() => setShowAiKey((v) => !v)}
+                >
+                  {showAiKey ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
+            </div>
+          </div>
+          <div className="row">
+            <button type="submit" className="primary" disabled={savingAi}>
+              <Save size={16} />
+              {savingAi ? "Đang lưu…" : "Lưu cấu hình"}
+            </button>
+            <button
+              type="button"
+              className="soft"
+              disabled={testingAi || (!aiBaseUrl.trim() || !aiModel.trim() || (!aiApiKey.trim() && !aiKeyHint))}
+              onClick={testAiSettings}
+            >
+              <RefreshCw size={16} />
+              {testingAi ? "Đang kiểm tra…" : "Kiểm tra kết nối"}
+            </button>
+          </div>
+          <p className="muted mcp-note">
+            API Key chỉ được lưu phía máy chủ SQLite, không bao giờ gửi ngược về trình duyệt.
+          </p>
+        </form>
       </section>
 
       <section className="card admin-section">

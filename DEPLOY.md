@@ -55,7 +55,15 @@ Mặc định server lắng nghe tại `http://0.0.0.0:18473` (có thể đổi 
 
 > Khuyến nghị: sau khi đăng nhập thành công trên production, hãy đổi mã quản trị viên sang mã mạnh hơn trong mục **Quản trị → Đổi mã** nếu dịch vụ mở công khai trên Internet.
 
-## Kết nối AI (MCP Server)
+## Trợ lý AI chat ngay trên web (Base URL + API Key)
+
+Không cần cài ứng dụng ngoài, bạn có thể chat nhập liệu trực tiếp tại mục **Trợ lý AI** trên giao diện web:
+1. Đăng nhập quyền **admin**, mở **Quản trị → Cấu hình AI Chat (Base URL & API Key)**.
+2. Điền **Base URL** (mọi endpoint tương thích OpenAI, ví dụ `https://api.openai.com/v1` hoặc cổng proxy của bạn), **Model** và **API Key**.
+3. Bấm **Kiểm tra kết nối** rồi **Lưu cấu hình** (API Key được lưu phía máy chủ SQLite, không trả về trình duyệt).
+4. Mở **Trợ lý AI** để gõ/dán ghi chú tiếng Việt — AI sẽ tự động gọi 16 tool (`quick_intake`, `quick_followup`, `batch_import_notes`, ...) và cập nhật thẳng vào hồ sơ đang mở.
+
+## Kết nối AI ngoài (MCP Server)
 
 Server tích hợp sẵn **Model Context Protocol (MCP)** không cần cài thêm package, chạy chung cổng `18473` tại endpoint `/mcp`. Mọi thao tác của AI đều kiểm tra schema qua `normalizeData`, xác thực bằng mã truy cập (`Authorization: Bearer <MA_TRUY_CAP>` hoặc `X-API-Key`) và ghi lại vào **Nhật ký hoạt động** (`mcp.*`).
 

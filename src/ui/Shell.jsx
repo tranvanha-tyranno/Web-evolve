@@ -1,6 +1,6 @@
 import {useLayoutEffect, useRef, useState} from 'react';
 import {motion, MotionConfig} from 'motion/react';
-import {LayoutDashboard,ClipboardPlus,Activity,ClipboardCheck,History,Dumbbell,CalendarCheck,ChartSpline,FileDown,UserRoundPen,DatabaseBackup,Menu,PanelLeftClose,PanelLeftOpen,X,UsersRound,ChevronDown,Sun,Moon,ShieldCheck,LogOut} from 'lucide-react';
+import {LayoutDashboard,ClipboardPlus,Activity,ClipboardCheck,History,Dumbbell,CalendarCheck,ChartSpline,FileDown,UserRoundPen,DatabaseBackup,Menu,PanelLeftClose,PanelLeftOpen,X,UsersRound,ChevronDown,Sun,Moon,ShieldCheck,LogOut,Sparkles} from 'lucide-react';
 import {patientName,initials} from './patients.js';
 import {isSamplePatient} from '../domain/catalog.js';
 import {Dashboard,Progress} from './Dashboard.jsx';
@@ -8,6 +8,7 @@ import {Editor} from './Editor.jsx';
 import {PhaseBar,HistoryPage,Profile,Backup} from './Pages.jsx';
 import {Programs,Tracking} from './Exercises.jsx';
 import {Admin} from './Admin.jsx';
+import {AiChat} from './AiChat.jsx';
 
 const baseRoutes = [
   ['Hồ sơ', [
@@ -31,12 +32,13 @@ const baseRoutes = [
 const exercisePages = ['programs','tracking'];
 
 function routesFor(auth) {
-  const isAdmin = auth?.isServer && auth?.user?.role === 'admin';
-  if (!isAdmin) return baseRoutes;
+  if (!auth?.isServer) return baseRoutes;
+  const extra = [['ai', 'Trợ lý AI', Sparkles, AiChat]];
+  if (auth?.user?.role === 'admin') {
+    extra.push(['admin', 'Quản trị', ShieldCheck, Admin]);
+  }
   return baseRoutes.map(([heading, items]) =>
-    heading === 'Quản lý'
-      ? [heading, [...items, ['admin', 'Quản trị', ShieldCheck, Admin]]]
-      : [heading, items],
+    heading === 'Quản lý' ? [heading, [...items, ...extra]] : [heading, items],
   );
 }
 

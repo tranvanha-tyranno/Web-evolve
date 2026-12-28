@@ -62,6 +62,15 @@ export const adminRevokeOtherSessions = () =>
 export const adminListAudit = (limit = 100) =>
   request(`/api/admin/audit?limit=${encodeURIComponent(limit)}`);
 
+export const aiStatus = () => request("/api/ai/status");
+export const aiChat = (payload) =>
+  request("/api/ai/chat", { method: "POST", body: payload });
+export const adminGetAiConfig = () => request("/api/admin/ai-config");
+export const adminSaveAiConfig = (payload) =>
+  request("/api/admin/ai-config", { method: "PUT", body: payload });
+export const adminTestAiConfig = (payload) =>
+  request("/api/admin/ai-config/test", { method: "POST", body: payload });
+
 // Debounced, serialized sync queue so concurrent edits never race versions.
 export function createSyncQueue({
   getVersion,

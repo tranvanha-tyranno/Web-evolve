@@ -316,7 +316,7 @@ function bootServer(root, theme) {
       { isServer: true },
     );
 
-    auth.reloadFromServer = async () => {
+    auth.reloadFromServer = async ({ silent = false } = {}) => {
       try {
         const fresh = await fetchData();
         dataVersion = fresh.version;
@@ -326,7 +326,7 @@ function bootServer(root, theme) {
         app.replace(normalizeData(fresh.data));
         syncReady = true;
         render();
-        toast("Đã tải dữ liệu mới nhất.");
+        if (!silent) toast("Đã tải dữ liệu mới nhất.");
       } catch (err) {
         if (err?.status === 401) showLogin();
         else toast(err?.message || "Không tải được dữ liệu mới.");

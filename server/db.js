@@ -683,5 +683,74 @@ export function openDatabase(config) {
         dataVersion: Number(getMeta("data_version") || "1"),
       };
     },
+    getAiConfigRaw() {
+      let stored = {};
+      const raw = getMeta("ai_config");
+      if (raw) {
+        try {
+          stored = JSON.parse(raw) || {};
+        } catch {
+          stored = {};
+        }
+      }
+      return {
+        baseUrl: String(stored.baseUrl ?? process.env.AI_BASE_URL ?? "").trim(),
+        apiKey: String(stored.apiKey ?? process.env.AI_API_KEY ?? "").trim(),
+        model: String(stored.model ?? process.env.AI_MODEL ?? "").trim(),
+        systemNote: String(stored.systemNote ?? "").trim(),
+      };
+    },
+    getAiConfigPublic() {
+      const cfg = this.getAiConfigRaw();
+      return {
+        configured: Boolean(cfg.baseUrl && cfg.apiKey && cfg.model),
+        baseUrl: cfg.baseUrl,
+        model: cfg.model,
+        hasApiKey: Boolean(cfg.apiKey),
+        apiKeyHint: cfg.apiKey ? maskCode(cfg.apiKey) : "",
+        systemNote: cfg.systemNote,
+      };
+    },
+    saveAiConfig(patch = {}) {
+      const current = this.getAiConfigRaw();
+      const baseUrl =
+        patch.baseUrl !== undefined
+          ? String(patch.baseUrl).trim().replace(/\/+$/, "")
+          : current.baseUrl;
+      if (baseUrl) {
+        let parsed;
+        try {
+          parsed = new URL(baseUrl);
+        } catch {
+          throw httpError(400, "Base URL không hợp lệ (cần bắt đầu bằng http:// hoặc https://).");
+        }
+        if (!["http:", "https:"].includes(parsed.protocol)) {
+          throw httpError(400, "Base URL chỉ hỗ trợ http:// hoặc https://.");
+        }
+      }
+      const model =
+        patch.model !== undefined ? String(patch.model).trim() : current.model;
+      if (model.length > 120) {
+        throw httpError(400, "Tên model tối đa 120 ký tự.");
+      }
+      const systemNote =
+        patch.systemNote !== undefined
+          ? String(patch.systemNote).trim().slice(0, 2000)
+          : current.systemNote;
+      let apiKey = current.apiKey;
+      if (patch.clearApiKey) {
+        apiKey = "";
+      } else if (
+        patch.apiKey !== undefined &&
+        String(patch.apiKey).trim() !== ""
+      ) {
+        apiKey = String(patch.apiKey).trim();
+      }
+      setMeta(
+        "ai_config",
+        JSON.stringify({ baseUrl, apiKey, model, systemNote }),
+      );
+      return this.getAiConfigPublic();
+    },
   };
 }

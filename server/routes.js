@@ -16,6 +16,7 @@ import {
   readJsonBody,
 } from "./security.js";
 import { createMcpHandler } from "./mcp.js";
+import { runAiChat, testAiConnection } from "./ai.js";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -438,6 +439,79 @@ export function createRequestHandler({ db, config }) {
           detail: `Xóa hồ sơ ${id}`,
           ip,
         });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      // AI chat status & execution (authenticated)
+      if (method === "GET" && pathname === "/api/ai/status") {
+        const session = requireAuth(req, res);
+        if (!session) return;
+        const pub = db.getAiConfigPublic();
+        sendJson(res, 200, { configured: pub.configured, model: pub.model });
+        return;
+      }
+      if (method === "POST" && pathname === "/api/ai/chat") {
+        const session = requireAuth(req, res);
+        if (!session) return;
+        const body = await readJsonBody(req, 512 * 1024);
+        const result = await runAiChat({
+          db,
+          mcp,
+          aiConfig: db.getAiConfigRaw(),
+          messages: body?.messages,
+          currentPatientId: body?.currentPatientId,
+          actor: {
+            codeId: session.codeId,
+            label: session.label,
+            role: session.role,
+            ip,
+          },
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      // Admin AI config
+      if (method === "GET" && pathname === "/api/admin/ai-config") {
+        const session = requireAdmin(req, res);
+        if (!session) return;
+        sendJson(res, 200, db.getAiConfigPublic());
+        return;
+      }
+      if (method === "PUT" && pathname === "/api/admin/ai-config") {
+        const session = requireAdmin(req, res);
+        if (!session) return;
+        const body = await readJsonBody(req, 32 * 1024);
+        const updated = db.saveAiConfig(body || {});
+        db.logAudit({
+          actorCodeId: session.codeId,
+          actorLabel: session.label,
+          action: "ai_config_update",
+          detail: updated.configured
+            ? `Cập nhật cấu hình AI (${updated.model})`
+            : "Cập nhật cấu hình AI (chưa đầy đủ)",
+          ip,
+        });
+        sendJson(res, 200, updated);
+        return;
+      }
+      if (method === "POST" && pathname === "/api/admin/ai-config/test") {
+        const session = requireAdmin(req, res);
+        if (!session) return;
+        const body = await readJsonBody(req, 32 * 1024);
+        const stored = db.getAiConfigRaw();
+        const candidate = {
+          baseUrl:
+            body?.baseUrl !== undefined ? String(body.baseUrl).trim() : stored.baseUrl,
+          apiKey:
+            body?.apiKey !== undefined && String(body.apiKey).trim() !== ""
+              ? String(body.apiKey).trim()
+              : stored.apiKey,
+          model:
+            body?.model !== undefined ? String(body.model).trim() : stored.model,
+        };
+        const result = await testAiConnection(candidate);
         sendJson(res, 200, result);
         return;
       }
