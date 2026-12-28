@@ -138,7 +138,15 @@ test("MCP Streamable HTTP /mcp: auth, protocol, 13 tools, clinical workflow, RBA
   await callRpc("ping");
 
   const listTools = await callRpc("tools/list");
-  assert.equal(listTools.tools.length, 13);
+  assert.equal(listTools.tools.length, 16);
+
+  const listPrompts = await callRpc("prompts/list");
+  assert.equal(listPrompts.prompts.length, 3);
+  const intakePrompt = await callRpc("prompts/get", {
+    name: "quick_intake_from_text",
+    arguments: { rawText: "Bệnh nhân mới Lê Văn Nam đau vai phải 6/10" },
+  });
+  assert.match(intakePrompt.messages[0].content.text, /quick_intake/);
 
   const listResources = await callRpc("resources/list");
   assert.equal(listResources.resources.length, 2);
@@ -304,6 +312,73 @@ test("MCP Streamable HTTP /mcp: auth, protocol, 13 tools, clinical workflow, RBA
   const adminDelete = await callTool("delete_patient", { patientId: "BN-AI-01" });
   assert.equal(adminDelete.isError, false);
   assert.equal(adminDelete.structuredContent.deletedId, "BN-AI-01");
+
+  // Fast-entry flow: quick_intake -> quick_followup (fuzzy Vietnamese query) -> batch_import_notes
+  const intake = await callTool("quick_intake", {
+    name: "Phạm Minh Khôi",
+    condition: "Căng cơ gân kheo phải",
+    therapist: "KTV Bảo",
+    phaseCount: 3,
+    schedules: [
+      { phaseKey: "pain", frequency: 2, start: "2026-12-01", end: "2026-12-14" },
+    ],
+    program: {
+      name: "Phục hồi gân kheo",
+      exercises: [{ name: "Nordic curl nhẹ", set: "3", rep: "6", freq: "2 lần/tuần" }],
+    },
+    initialNote: {
+      date: "2026-12-01",
+      pain: 6,
+      feedback: "Căng sau chạy nhanh",
+      objective: [{ kind: "ROM", name: "SLR", side: "Phải", value: "55" }],
+    },
+  });
+  assert.equal(intake.isError, false);
+  const quickId = intake.structuredContent.patient.id;
+  assert.match(quickId, /^EV-\d+/);
+  assert.equal(intake.structuredContent.phases.length, 3);
+  assert.equal(intake.structuredContent.program.name, "Phục hồi gân kheo");
+
+  const followup = await callTool("quick_followup", {
+    patientQuery: "pham minh khoi",
+    date: "2026-12-05",
+    pain: 3,
+    feedback: "Đỡ căng rõ rệt",
+    objective: [{ kind: "ROM", name: "SLR", side: "Phải", value: "70" }],
+    tracking: [
+      {
+        programName: "gan kheo",
+        note: "Tốt",
+        entries: [{ exerciseName: "nordic", actual: "3×6", state: "Hoàn thành" }],
+      },
+    ],
+  });
+  assert.equal(followup.isError, false);
+  assert.equal(followup.structuredContent.patientId, quickId);
+  assert.equal(followup.structuredContent.trackingUpdated.length, 1);
+  assert.equal(
+    followup.structuredContent.metricsDelta.find((m) => m.key === "nprs").delta,
+    -3,
+  );
+  assert.equal(
+    followup.structuredContent.metricsDelta.find((m) => m.label.includes("SLR")).delta,
+    15,
+  );
+  assert.equal(app.db.getData().data.selected, quickId);
+
+  const batch = await callTool("batch_import_notes", {
+    patientId: quickId,
+    notes: [
+      { type: "follow", phaseKey: "pain", date: "2026-12-08", pain: 2, feedback: "Chạy bộ nhẹ OK" },
+      { type: "assess", phaseKey: "pain", date: "2026-12-10", pain: 1, assessment: "Sẵn sàng sang giai đoạn 2" },
+    ],
+  });
+  assert.equal(batch.isError, false);
+  assert.equal(batch.structuredContent.importedCount, 2);
+
+  // Clean up quick_intake patient
+  const delQuick = await callTool("delete_patient", { patientId: quickId });
+  assert.equal(delQuick.isError, false);
 
   // Stdio mode 2: Direct Local SQLite DB
   const localStdio = spawnStdio({

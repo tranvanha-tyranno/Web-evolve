@@ -90,13 +90,21 @@ Server tích hợp sẵn **Model Context Protocol (MCP)** không cần cài thê
 ```
 > Khuyến nghị: vào **Quản trị → Mã truy cập** tạo một mã riêng cho AI (chọn quyền `physio` nếu không muốn AI xóa hồ sơ, hoặc `admin` nếu muốn toàn quyền).
 
-### 13 MCP Tools có sẵn
+### 16 MCP Tools & 3 Prompts hỗ trợ nhập liệu siêu nhanh
+**Tools nhập liệu 1 lệnh (khuyên dùng):**
+- `quick_intake` — 1 lệnh tạo bệnh nhân mới (tự sinh mã) + lộ trình + lịch dự kiến + bài tập + phiếu khám ban đầu.
+- `quick_followup` — 1 lệnh tìm bệnh nhân theo tên không dấu (`patientQuery`), ghi tái khám SOAP + NPRS/ROM/MMT + nhật ký bài tập, trả về độ thay đổi (`metricsDelta`). Hỗ trợ `saveAsDraft: true` để duyệt trước trên web.
+- `batch_import_notes` — nhập hàng loạt nhiều ghi chú lịch sử trong 1 giao dịch nguyên tử.
+
+**Tools chi tiết khác:**
 - `get_clinical_catalog` — danh mục giai đoạn, loại ghi chú, loại chỉ số & đơn vị mặc định.
 - `list_patients`, `get_patient`, `create_patient`, `update_patient`, `delete_patient` (`admin`).
 - `update_rehab_plan`, `update_phase` — bật/tắt giai đoạn, duy trì, đặt lịch & tần suất buổi/tuần.
-- `list_notes`, `create_or_update_note` — ghi/chỉnh sửa SOAP, NPRS, ROM/MMT/Special/Functional test (có chế độ `saveAsDraft: true`).
+- `list_notes`, `create_or_update_note` — ghi/chỉnh sửa SOAP, NPRS, ROM/MMT/Special/Functional test.
 - `get_metrics_summary` — tổng hợp chuỗi diễn tiến và `delta` các chỉ số.
 - `create_or_update_program`, `record_exercise_tracking` — tạo chương trình bài tập và ghi nhật ký tập hằng ngày.
+
+**3 Prompts mẫu có sẵn:** `quick_intake_from_text`, `quick_followup_from_text`, `draft_soap_for_review`.
 
 ## Sao lưu định kỳ (Cron)
 ```bash

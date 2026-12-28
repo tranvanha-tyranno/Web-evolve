@@ -69,7 +69,7 @@ const DISPOSITIONS = [
 const TRACKING_STATES = ["", "Hoàn thành", "Điều chỉnh", "Không thực hiện"];
 
 const INSTRUCTIONS =
-  "Evolve Clinical Notes MCP Server: inspect, create, and update physiotherapy patients, 5-phase rehab plans & schedules, SOAP clinical notes (with NPRS pain, ROM/MMT/special/functional metrics), exercise programs, and daily tracking. Call get_clinical_catalog first if unsure of phase keys, note types, or measurement units.";
+  "Evolve Clinical Notes MCP Server: fast clinical data entry for physiotherapy. Prefer quick_intake to create a new patient + rehab plan + initial SOAP note + exercise program in one call; prefer quick_followup to record routine visits + pain/ROM/MMT + exercise tracking in one call (supports fuzzy Vietnamese patientQuery). Use batch_import_notes for bulk historical imports. Set saveAsDraft: true when the clinician wants to review on the web UI before finalizing. Call get_clinical_catalog if unsure of phase keys, note types, or measurement units.";
 
 function toolError(status, message) {
   const err = new Error(message);
@@ -104,6 +104,157 @@ function findPatientOrThrow(data, patientId) {
   const patient = data.patients.find((p) => p.id === id);
   if (!patient) throw toolError(404, `Không tìm thấy hồ sơ bệnh nhân "${id}".`);
   return patient;
+}
+
+function resolvePatientByIdOrQuery(data, { patientId, patientQuery }) {
+  if (patientId && String(patientId).trim()) {
+    return findPatientOrThrow(data, patientId);
+  }
+  const q = folded(patientQuery);
+  if (!q) throw toolError(400, "Cần cung cấp patientId hoặc patientQuery.");
+  const matches = data.patients.filter((p) =>
+    folded(`${p.name} ${p.id}`).includes(q),
+  );
+  if (matches.length === 0) {
+    throw toolError(404, `Không tìm thấy bệnh nhân khớp với "${patientQuery}".`);
+  }
+  if (matches.length > 1) {
+    const candidates = matches.map((p) => `${p.name} (${p.id})`).join(", ");
+    throw toolError(
+      400,
+      `Tìm thấy nhiều hồ sơ khớp với "${patientQuery}": ${candidates}. Hãy chỉ rõ patientId.`,
+    );
+  }
+  return matches[0];
+}
+
+function generateUniquePatientCode(patients) {
+  const base = `EV-${Date.now().toString().slice(-5)}`;
+  if (!patients.some((p) => p.id === base)) return base;
+  let i = 1;
+  while (patients.some((p) => p.id === `${base}-${i}`)) i += 1;
+  return `${base}-${i}`;
+}
+
+function objectiveIdentity(o) {
+  return JSON.stringify([
+    String(o.kind ?? "").trim().toLowerCase(),
+    String(o.name ?? "").trim().toLowerCase(),
+    String(o.side ?? "—").trim(),
+    String(o.unit ?? "").trim().toLowerCase(),
+  ]);
+}
+
+function buildMetricsDelta(notes, phaseId) {
+  return measurements(notes || [], phaseId).map((m) => ({
+    key: m.key,
+    label: m.label,
+    unit: m.unit,
+    latest: m.points.at(-1)?.value ?? null,
+    previous: m.points.length > 1 ? m.points.at(-2).value : null,
+    first: m.points[0]?.value ?? null,
+    delta: m.delta,
+    count: m.points.length,
+  }));
+}
+
+function applyNoteFields(draft, args, patient) {
+  if (args.date !== undefined) draft.date = String(args.date).trim();
+  if (args.physio !== undefined) draft.physio = String(args.physio).trim();
+  if (!draft.physio) draft.physio = patient.therapist || "Physiotherapist";
+  if (args.pain !== undefined) {
+    if (args.pain === null) draft.pain = null;
+    else if (Number.isInteger(args.pain) && args.pain >= 0 && args.pain <= 10) {
+      draft.pain = args.pain;
+    } else {
+      throw toolError(400, "Điểm đau (pain) phải là số nguyên 0..10 hoặc null.");
+    }
+  }
+  for (const field of [
+    "feedback",
+    "history",
+    "assessment",
+    "goals",
+    "intervention",
+    "response",
+    "plan",
+    "next",
+  ]) {
+    if (args[field] !== undefined) draft[field] = String(args[field]);
+  }
+  if (args.objective !== undefined) {
+    draft.objective = normalizeObjectiveList(args.objective);
+  }
+  if (args.programIds !== undefined) {
+    draft.programIds = Array.isArray(args.programIds)
+      ? args.programIds.map(String)
+      : [];
+  }
+  if (args.phaseOutcome !== undefined) {
+    if (!PHASE_OUTCOMES.includes(args.phaseOutcome)) {
+      throw toolError(400, "phaseOutcome không hợp lệ.");
+    }
+    draft.phaseOutcome = args.phaseOutcome;
+  }
+  if (args.disposition !== undefined) {
+    if (!DISPOSITIONS.includes(args.disposition)) {
+      throw toolError(400, "disposition không hợp lệ.");
+    }
+    draft.disposition = args.disposition;
+  }
+}
+
+function upsertProgram(ph, programArgs) {
+  const progName = String(programArgs.name ?? "").trim();
+  if (!progName) throw toolError(400, "Tên chương trình không được để trống.");
+  const exercises = (programArgs.exercises || []).map((ex) => {
+    const exName = String(ex?.name ?? "").trim();
+    if (!exName) throw toolError(400, "Mỗi bài tập cần có tên.");
+    return {
+      id: ex.id && /^[a-zA-Z0-9_-]+$/.test(ex.id) ? ex.id : uid(),
+      name: exName,
+      set: String(ex.set ?? ""),
+      rep: String(ex.rep ?? ""),
+      load: String(ex.load ?? ""),
+      freq: String(ex.freq ?? ""),
+      note: String(ex.note ?? ""),
+    };
+  });
+  const idx = programArgs.programId
+    ? ph.programs.findIndex((pr) => pr.id === programArgs.programId)
+    : -1;
+  let program;
+  if (idx >= 0) {
+    const prev = ph.programs[idx];
+    program = {
+      id: prev.id,
+      name: progName,
+      start: programArgs.start
+        ? String(programArgs.start).trim()
+        : prev.start || todayDate(),
+      notes:
+        programArgs.notes !== undefined
+          ? String(programArgs.notes)
+          : prev.notes || "",
+      ex: exercises,
+      tracking: prev.tracking || {},
+    };
+    ph.programs[idx] = program;
+  } else {
+    program = {
+      id:
+        programArgs.programId && /^[a-zA-Z0-9_-]+$/.test(programArgs.programId)
+          ? programArgs.programId
+          : uid(),
+      name: progName,
+      start: programArgs.start ? String(programArgs.start).trim() : todayDate(),
+      notes: String(programArgs.notes ?? ""),
+      ex: exercises,
+      tracking: {},
+    };
+    ph.programs.push(program);
+  }
+  return program;
 }
 
 function findPhaseOrThrow(patient, { phaseId, phaseKey }, allowActiveFallback = false) {
@@ -535,6 +686,277 @@ const TOOL_DEFINITIONS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "quick_intake",
+    description:
+      "NHẬP NHANH CA MỚI (1 lệnh duy nhất): tạo hồ sơ bệnh nhân (tự sinh mã nếu bỏ trống), bật lộ trình & lịch dự kiến, tạo chương trình bài tập ban đầu và lưu phiếu khám ban đầu (SOAP + NPRS + ROM/MMT/test).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        code: { type: "string", description: "Mã hồ sơ tùy chọn (bỏ trống sẽ tự sinh EV-xxxxx)." },
+        name: { type: "string", description: "Tên bệnh nhân." },
+        condition: { type: "string", description: "Tình trạng / chẩn đoán." },
+        therapist: { type: "string", description: "Kỹ thuật viên phụ trách." },
+        start: { type: "string", description: "Ngày bắt đầu YYYY-MM-DD." },
+        status: { type: "string", enum: PATIENT_STATUSES },
+        goals: { type: "string", description: "Mục tiêu chức năng." },
+        phaseKeys: { type: "array", items: { type: "string" } },
+        phaseCount: { type: "integer", minimum: 1, maximum: 5 },
+        schedules: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              phaseKey: { type: "string" },
+              frequency: { type: ["integer", "string"] },
+              start: { type: "string" },
+              end: { type: "string" },
+            },
+            additionalProperties: false,
+          },
+        },
+        initialNote: {
+          type: "object",
+          properties: {
+            date: { type: "string" },
+            physio: { type: "string" },
+            pain: { type: ["integer", "null"], minimum: 0, maximum: 10 },
+            feedback: { type: "string" },
+            history: { type: "string" },
+            objective: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  kind: { type: "string" },
+                  name: { type: "string" },
+                  side: { type: "string", enum: SIDES },
+                  value: { type: ["string", "number"] },
+                  unit: { type: "string" },
+                },
+                required: ["kind", "name", "value"],
+                additionalProperties: false,
+              },
+            },
+            assessment: { type: "string" },
+            goals: { type: "string" },
+            intervention: { type: "string" },
+            response: { type: "string" },
+            plan: { type: "string" },
+            next: { type: "string" },
+            saveAsDraft: { type: "boolean" },
+          },
+          additionalProperties: false,
+        },
+        program: {
+          type: "object",
+          properties: {
+            phaseKey: { type: "string" },
+            name: { type: "string" },
+            start: { type: "string" },
+            notes: { type: "string" },
+            exercises: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  set: { type: "string" },
+                  rep: { type: "string" },
+                  load: { type: "string" },
+                  freq: { type: "string" },
+                  note: { type: "string" },
+                },
+                required: ["name"],
+                additionalProperties: false,
+              },
+            },
+          },
+          required: ["name", "exercises"],
+          additionalProperties: false,
+        },
+        selectPatient: { type: "boolean", description: "Mặc định true: chọn hồ sơ mới làm hồ sơ đang mở trên web." },
+      },
+      required: ["name"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "quick_followup",
+    description:
+      "NHẬP NHANH BUỔI TÁI KHÁM (1 lệnh duy nhất): tìm bệnh nhân theo tên không dấu (patientQuery) hoặc patientId, tự chọn giai đoạn đang thực hiện, ghi phiếu tái khám (SOAP + NPRS + chỉ số đo), cập nhật nhật ký bài tập và trả về độ thay đổi (metricsDelta).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        patientId: { type: "string" },
+        patientQuery: { type: "string", description: "Tên hoặc mã gần đúng (không phân biệt dấu tiếng Việt)." },
+        phaseKey: { type: "string" },
+        phaseId: { type: "string" },
+        date: { type: "string", description: "YYYY-MM-DD (mặc định hôm nay)." },
+        physio: { type: "string" },
+        pain: { type: ["integer", "null"], minimum: 0, maximum: 10 },
+        feedback: { type: "string" },
+        objective: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              kind: { type: "string" },
+              name: { type: "string" },
+              side: { type: "string", enum: SIDES },
+              value: { type: ["string", "number"] },
+              unit: { type: "string" },
+            },
+            required: ["kind", "name", "value"],
+            additionalProperties: false,
+          },
+        },
+        copyPreviousMeasurements: {
+          type: "boolean",
+          description: "Khi lưu nháp (saveAsDraft: true), tự chép các dòng chỉ số của buổi trước chưa có trong objective để KTV điền nốt.",
+        },
+        assessment: { type: "string" },
+        intervention: { type: "string" },
+        response: { type: "string" },
+        plan: { type: "string" },
+        next: { type: "string" },
+        programIds: { type: "array", items: { type: "string" } },
+        tracking: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              programId: { type: "string" },
+              programName: { type: "string" },
+              note: { type: "string" },
+              entries: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    exerciseId: { type: "string" },
+                    exerciseName: { type: "string" },
+                    actual: { type: "string" },
+                    state: { type: "string", enum: TRACKING_STATES },
+                  },
+                  additionalProperties: false,
+                },
+              },
+            },
+            additionalProperties: false,
+          },
+        },
+        saveAsDraft: { type: "boolean" },
+        selectPatient: { type: "boolean" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "batch_import_notes",
+    description:
+      "Nhập hàng loạt nhiều ghi chú lâm sàng cũ cho một bệnh nhân trong 1 giao dịch nguyên tử (tự sắp xếp theo ngày tăng dần).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        patientId: { type: "string" },
+        notes: {
+          type: "array",
+          minItems: 1,
+          items: {
+            type: "object",
+            properties: {
+              type: { type: "string" },
+              phaseKey: { type: "string" },
+              phaseId: { type: "string" },
+              date: { type: "string" },
+              physio: { type: "string" },
+              pain: { type: ["integer", "null"], minimum: 0, maximum: 10 },
+              feedback: { type: "string" },
+              history: { type: "string" },
+              objective: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    kind: { type: "string" },
+                    name: { type: "string" },
+                    side: { type: "string", enum: SIDES },
+                    value: { type: ["string", "number"] },
+                    unit: { type: "string" },
+                  },
+                  required: ["kind", "name", "value"],
+                  additionalProperties: false,
+                },
+              },
+              assessment: { type: "string" },
+              goals: { type: "string" },
+              intervention: { type: "string" },
+              response: { type: "string" },
+              plan: { type: "string" },
+              next: { type: "string" },
+              programIds: { type: "array", items: { type: "string" } },
+              phaseOutcome: { type: "string", enum: PHASE_OUTCOMES },
+              disposition: { type: "string", enum: DISPOSITIONS },
+            },
+            required: ["type", "date"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["patientId", "notes"],
+      additionalProperties: false,
+    },
+  },
+];
+
+const PROMPT_DEFINITIONS = [
+  {
+    name: "quick_intake_from_text",
+    description:
+      "Phân tích ghi chú khám ban đầu viết tắt / giọng nói tiếng Việt và gọi quick_intake để tạo trọn bộ hồ sơ mới.",
+    arguments: [
+      {
+        name: "rawText",
+        description: "Nội dung ghi chú thô về bệnh nhân mới (giọng nói chuyển chữ hoặc gạch đầu dòng).",
+        required: true,
+      },
+    ],
+  },
+  {
+    name: "quick_followup_from_text",
+    description:
+      "Phân tích ghi chú buổi tái khám và gọi quick_followup để cập nhật SOAP, NPRS, ROM/MMT và nhật ký bài tập.",
+    arguments: [
+      {
+        name: "patientName",
+        description: "Tên hoặc mã bệnh nhân.",
+        required: true,
+      },
+      {
+        name: "rawText",
+        description: "Nội dung buổi tái khám (đau, chỉ số đo, bài tập đã làm, kế hoạch).",
+        required: true,
+      },
+    ],
+  },
+  {
+    name: "draft_soap_for_review",
+    description:
+      "Chuyển ghi chú thô thành bản nháp SOAP (saveAsDraft: true) để chuyên viên kiểm tra trên giao diện Evolve trước khi lưu chính thức.",
+    arguments: [
+      {
+        name: "patientName",
+        description: "Tên hoặc mã bệnh nhân.",
+        required: true,
+      },
+      {
+        name: "rawText",
+        description: "Nội dung ghi chú thô của buổi khám.",
+        required: true,
+      },
+    ],
+  },
 ];
 
 const RESOURCE_DEFINITIONS = [
@@ -671,7 +1093,7 @@ export function createMcpHandler({ db }) {
             phases: visiblePhases(patient).map((ph) => formatPhaseSummary(patient, ph)),
           };
         });
-        audit(actor, name === "" ? "create_patient" : "create_patient", `Tạo hồ sơ ${code}`);
+        audit(actor, "create_patient", `Tạo hồ sơ ${code}`);
         return { version, patient: result };
       }
 
@@ -838,53 +1260,7 @@ export function createMcpHandler({ db }) {
             : blank(p, noteType, ph);
           draft.type = noteType;
           draft.phase = requiresPhase ? ph.id : "";
-          if (args.date !== undefined) draft.date = String(args.date).trim();
-          if (args.physio !== undefined) draft.physio = String(args.physio).trim();
-          if (!draft.physio) draft.physio = p.therapist || "Physiotherapist";
-          if (args.pain !== undefined) {
-            if (args.pain === null) draft.pain = null;
-            else if (
-              Number.isInteger(args.pain) &&
-              args.pain >= 0 &&
-              args.pain <= 10
-            ) {
-              draft.pain = args.pain;
-            } else {
-              throw toolError(400, "Điểm đau (pain) phải là số nguyên 0..10 hoặc null.");
-            }
-          }
-          for (const field of [
-            "feedback",
-            "history",
-            "assessment",
-            "goals",
-            "intervention",
-            "response",
-            "plan",
-            "next",
-          ]) {
-            if (args[field] !== undefined) draft[field] = String(args[field]);
-          }
-          if (args.objective !== undefined) {
-            draft.objective = normalizeObjectiveList(args.objective);
-          }
-          if (args.programIds !== undefined) {
-            draft.programIds = Array.isArray(args.programIds)
-              ? args.programIds.map(String)
-              : [];
-          }
-          if (args.phaseOutcome !== undefined) {
-            if (!PHASE_OUTCOMES.includes(args.phaseOutcome)) {
-              throw toolError(400, "phaseOutcome không hợp lệ.");
-            }
-            draft.phaseOutcome = args.phaseOutcome;
-          }
-          if (args.disposition !== undefined) {
-            if (!DISPOSITIONS.includes(args.disposition)) {
-              throw toolError(400, "disposition không hợp lệ.");
-            }
-            draft.disposition = args.disposition;
-          }
+          applyNoteFields(draft, args, p);
 
           if (args.saveAsDraft) {
             const key = draftKey(p.id, draft.type, draft.phase);
@@ -932,48 +1308,7 @@ export function createMcpHandler({ db }) {
           if (ph.key === "maintenance") p.maintenanceEnabled = true;
           else if (!p.plan.includes(ph.id)) p.plan.push(ph.id);
 
-          const progName = String(args.name ?? "").trim();
-          if (!progName) throw toolError(400, "Tên chương trình không được để trống.");
-          const exercises = (args.exercises || []).map((ex) => {
-            const exName = String(ex?.name ?? "").trim();
-            if (!exName) throw toolError(400, "Mỗi bài tập cần có tên.");
-            return {
-              id: ex.id && /^[a-zA-Z0-9_-]+$/.test(ex.id) ? ex.id : uid(),
-              name: exName,
-              set: String(ex.set ?? ""),
-              rep: String(ex.rep ?? ""),
-              load: String(ex.load ?? ""),
-              freq: String(ex.freq ?? ""),
-              note: String(ex.note ?? ""),
-            };
-          });
-
-          const idx = args.programId
-            ? ph.programs.findIndex((pr) => pr.id === args.programId)
-            : -1;
-          let program;
-          if (idx >= 0) {
-            const prev = ph.programs[idx];
-            program = {
-              id: prev.id,
-              name: progName,
-              start: args.start ? String(args.start).trim() : prev.start || todayDate(),
-              notes: args.notes !== undefined ? String(args.notes) : prev.notes || "",
-              ex: exercises,
-              tracking: prev.tracking || {},
-            };
-            ph.programs[idx] = program;
-          } else {
-            program = {
-              id: args.programId && /^[a-zA-Z0-9_-]+$/.test(args.programId) ? args.programId : uid(),
-              name: progName,
-              start: args.start ? String(args.start).trim() : todayDate(),
-              notes: String(args.notes ?? ""),
-              ex: exercises,
-              tracking: {},
-            };
-            ph.programs.push(program);
-          }
+          const program = upsertProgram(ph, args);
           return { phaseId: ph.id, phaseKey: ph.key, program };
         });
         audit(
@@ -1042,6 +1377,296 @@ export function createMcpHandler({ db }) {
         return { version, ...result };
       }
 
+      case "quick_intake": {
+        const name = String(args.name ?? "").trim();
+        if (!name) throw toolError(400, "Nhập tên hiển thị cho bệnh nhân.");
+        const status = args.status || "Đang điều trị";
+        if (!PATIENT_STATUSES.includes(status)) {
+          throw toolError(400, "Trạng thái hồ sơ không hợp lệ.");
+        }
+        const { version, result } = db.mutateData((data) => {
+          const code = args.code
+            ? String(args.code).trim()
+            : generateUniquePatientCode(data.patients);
+          if (!/^[a-zA-Z0-9_-]+$/.test(code)) {
+            throw toolError(400, "Mã hồ sơ chỉ gồm chữ, số, - hoặc _.");
+          }
+          if (data.patients.some((p) => p.id === code)) {
+            throw toolError(409, `Mã hồ sơ "${code}" đã tồn tại.`);
+          }
+          const patient = ensurePatient({
+            id: code,
+            name,
+            condition: String(args.condition ?? "").trim(),
+            therapist: String(args.therapist ?? "").trim(),
+            start: String(args.start || args.initialNote?.date || todayDate()).trim(),
+            status,
+            goals: String(args.goals ?? "").trim(),
+            phases: [],
+            notes: [],
+          });
+
+          if (Array.isArray(args.phaseKeys) && args.phaseKeys.length) {
+            const ids = args.phaseKeys.map((k) => {
+              const ph = patient.phases.find((z) => z.key === k);
+              if (!ph) throw toolError(400, `phaseKey không hợp lệ: "${k}".`);
+              return ph.id;
+            });
+            setPlan(patient, data.phaseDrafts, ids);
+          } else if (args.phaseCount !== undefined) {
+            const count = Number(args.phaseCount);
+            if (!Number.isInteger(count) || count < 1 || count > PHASES.length) {
+              throw toolError(400, "phaseCount phải từ 1 đến 5.");
+            }
+            const ids = PHASES.slice(0, count).map(
+              ([k]) => patient.phases.find((ph) => ph.key === k).id,
+            );
+            setPlan(patient, data.phaseDrafts, ids);
+          }
+
+          if (Array.isArray(args.schedules)) {
+            for (const item of args.schedules) {
+              const ph = findPhaseOrThrow(patient, { phaseKey: item.phaseKey });
+              ph.schedule = normalizeScheduleInput(item);
+            }
+          }
+
+          let savedProgram = null;
+          if (args.program) {
+            const ph = findPhaseOrThrow(
+              patient,
+              { phaseKey: args.program.phaseKey },
+              true,
+            );
+            if (ph.key === "maintenance") patient.maintenanceEnabled = true;
+            else if (!patient.plan.includes(ph.id)) patient.plan.push(ph.id);
+            savedProgram = {
+              phaseKey: ph.key,
+              ...upsertProgram(ph, args.program),
+            };
+          }
+
+          let initialNoteResult = null;
+          if (args.initialNote) {
+            const draft = blank(patient, types[0], null);
+            draft.date = args.initialNote.date
+              ? String(args.initialNote.date).trim()
+              : patient.start;
+            applyNoteFields(draft, args.initialNote, patient);
+            if (args.initialNote.saveAsDraft) {
+              const key = draftKey(patient.id, types[0], "");
+              data.phaseDrafts[key] = draft;
+              initialNoteResult = { savedAs: "draft", draftKey: key, note: draft };
+            } else {
+              const saved = recordNote(patient, draft);
+              initialNoteResult = { savedAs: "note", note: saved };
+            }
+          }
+
+          data.patients.push(patient);
+          if (args.selectPatient !== false) {
+            data.selected = patient.id;
+          }
+
+          return {
+            patient: {
+              id: patient.id,
+              name: patient.name,
+              condition: patient.condition,
+              therapist: patient.therapist,
+              start: patient.start,
+              status: patient.status,
+              goals: patient.goals,
+            },
+            phases: visiblePhases(patient).map((ph) => formatPhaseSummary(patient, ph)),
+            program: savedProgram,
+            initialNote: initialNoteResult,
+          };
+        });
+        audit(actor, "quick_intake", `Nhập nhanh ca mới ${result.patient.id}`);
+        return { version, ...result };
+      }
+
+      case "quick_followup": {
+        const { version, result } = db.mutateData((data) => {
+          const p = resolvePatientByIdOrQuery(data, {
+            patientId: args.patientId,
+            patientQuery: args.patientQuery,
+          });
+          const ph = findPhaseOrThrow(
+            p,
+            { phaseId: args.phaseId, phaseKey: args.phaseKey },
+            true,
+          );
+          if (ph.key === "maintenance") p.maintenanceEnabled = true;
+          else if (!p.plan.includes(ph.id)) p.plan.push(ph.id);
+
+          const visitDate = args.date ? String(args.date).trim() : todayDate();
+          const trackingUpdated = [];
+          const touchedProgramIds = [];
+
+          if (Array.isArray(args.tracking)) {
+            for (const item of args.tracking) {
+              let pr = null;
+              if (item.programId) {
+                pr = ph.programs.find((z) => z.id === item.programId);
+              } else if (item.programName) {
+                const target = folded(item.programName);
+                pr = ph.programs.find((z) => folded(z.name).includes(target));
+              }
+              if (!pr) {
+                throw toolError(
+                  404,
+                  `Không tìm thấy chương trình "${item.programName || item.programId || ""}" trong giai đoạn ${ph.key}.`,
+                );
+              }
+              const dayEntry = createDay(pr, visitDate);
+              if (item.note !== undefined) {
+                updateTrack(ph, pr.id, visitDate, null, "note", String(item.note));
+              }
+              for (const row of item.entries || []) {
+                let exId = row.exerciseId;
+                if (!exId && row.exerciseName) {
+                  const target = folded(row.exerciseName);
+                  exId = dayEntry.ex.find((e) => folded(e.name).includes(target))?.id;
+                }
+                if (!exId) {
+                  throw toolError(
+                    400,
+                    `Không tìm thấy bài tập "${row.exerciseName || row.exerciseId || ""}" trong chương trình "${pr.name}".`,
+                  );
+                }
+                if (row.actual !== undefined) {
+                  updateTrack(ph, pr.id, visitDate, exId, "actual", String(row.actual));
+                }
+                if (row.state !== undefined) {
+                  if (!TRACKING_STATES.includes(row.state)) {
+                    throw toolError(400, `Trạng thái tập không hợp lệ: "${row.state}".`);
+                  }
+                  updateTrack(ph, pr.id, visitDate, exId, "state", row.state);
+                }
+              }
+              if (!touchedProgramIds.includes(pr.id)) touchedProgramIds.push(pr.id);
+              trackingUpdated.push({ programId: pr.id, programName: pr.name, date: visitDate });
+            }
+          }
+
+          const draft = blank(p, types[1], ph);
+          draft.date = visitDate;
+          applyNoteFields(draft, args, p);
+
+          if (args.copyPreviousMeasurements && args.saveAsDraft) {
+            const history = sortedNotes(p).filter(
+              (n) => n.date <= visitDate && n.objective?.length,
+            );
+            const prev =
+              history.find((n) => n.phase === ph.id) ||
+              history.find((n) => n.type === types[0]) ||
+              history[0];
+            if (prev) {
+              const seen = new Set(draft.objective.map(objectiveIdentity));
+              for (const o of prev.objective) {
+                const key = objectiveIdentity(o);
+                if (!seen.has(key)) {
+                  draft.objective.push({
+                    kind: o.kind,
+                    name: o.name,
+                    side: o.side || "—",
+                    value: "",
+                    unit: o.unit || "",
+                  });
+                  seen.add(key);
+                }
+              }
+            }
+          }
+
+          if (args.programIds === undefined && touchedProgramIds.length) {
+            draft.programIds = touchedProgramIds;
+          }
+
+          let savedAs = "note";
+          let savedNote;
+          if (args.saveAsDraft) {
+            const key = draftKey(p.id, types[1], ph.id);
+            data.phaseDrafts[key] = draft;
+            savedAs = "draft";
+            savedNote = draft;
+          } else {
+            savedNote = recordNote(p, draft);
+          }
+
+          if (args.selectPatient !== false) {
+            data.selected = p.id;
+          }
+
+          return {
+            patientId: p.id,
+            patientName: p.name,
+            phaseId: ph.id,
+            phaseKey: ph.key,
+            savedAs,
+            note: savedNote,
+            trackingUpdated,
+            metricsDelta: buildMetricsDelta(p.notes),
+          };
+        });
+        audit(
+          actor,
+          "quick_followup",
+          `${result.savedAs === "draft" ? "Nháp" : "Ghi"} tái khám cho ${result.patientId}`,
+        );
+        return { version, ...result };
+      }
+
+      case "batch_import_notes": {
+        if (!Array.isArray(args.notes) || !args.notes.length) {
+          throw toolError(400, "Danh sách notes phải có ít nhất 1 ghi chú.");
+        }
+        const { version, result } = db.mutateData((data) => {
+          const p = findPatientOrThrow(data, args.patientId);
+          const ordered = args.notes
+            .map((item, idx) => ({ item, idx }))
+            .sort(
+              (a, b) =>
+                String(a.item.date || "").localeCompare(String(b.item.date || "")) ||
+                a.idx - b.idx,
+            );
+          const noteIds = [];
+          for (const { item } of ordered) {
+            const noteType = resolveNoteType(item.type);
+            const requiresPhase = ![types[0], types[4]].includes(noteType);
+            const ph = requiresPhase
+              ? findPhaseOrThrow(
+                  p,
+                  { phaseId: item.phaseId, phaseKey: item.phaseKey },
+                  true,
+                )
+              : null;
+            if (ph) {
+              if (ph.key === "maintenance") p.maintenanceEnabled = true;
+              else if (!p.plan.includes(ph.id)) p.plan.push(ph.id);
+            }
+            const draft = blank(p, noteType, ph);
+            draft.phase = requiresPhase ? ph.id : "";
+            applyNoteFields(draft, item, p);
+            const saved = recordNote(p, draft);
+            noteIds.push(saved.id);
+          }
+          return {
+            patientId: p.id,
+            importedCount: noteIds.length,
+            noteIds,
+          };
+        });
+        audit(
+          actor,
+          "batch_import_notes",
+          `Nhập hàng loạt ${result.importedCount} ghi chú cho ${result.patientId}`,
+        );
+        return { version, ...result };
+      }
+
       default:
         throw toolError(404, `Tool không tồn tại: "${name}".`);
     }
@@ -1077,6 +1702,7 @@ export function createMcpHandler({ db }) {
             capabilities: {
               tools: { listChanged: false },
               resources: { subscribe: false, listChanged: false },
+              prompts: { listChanged: false },
             },
             serverInfo: { name: "evolve-clinical-notes", version: "1.0.0" },
             instructions: INSTRUCTIONS,
@@ -1120,6 +1746,79 @@ export function createMcpHandler({ db }) {
 
       if (method === "resources/list") {
         return { jsonrpc: "2.0", id, result: { resources: RESOURCE_DEFINITIONS } };
+      }
+
+      if (method === "prompts/list") {
+        return { jsonrpc: "2.0", id, result: { prompts: PROMPT_DEFINITIONS } };
+      }
+
+      if (method === "prompts/get") {
+        const promptName = params?.name;
+        const promptArgs = params?.arguments || {};
+        if (promptName === "quick_intake_from_text") {
+          const rawText = String(promptArgs.rawText || "").trim();
+          return {
+            jsonrpc: "2.0",
+            id,
+            result: {
+              description: "Phân tích ghi chú khám ban đầu tiếng Việt và gọi quick_intake.",
+              messages: [
+                {
+                  role: "user",
+                  content: {
+                    type: "text",
+                    text: `Hãy trích xuất thông tin từ ghi chú lâm sàng dưới đây và gọi tool quick_intake để tạo trọn bộ hồ sơ mới (bệnh nhân, lộ trình phaseKeys/schedules, chương trình bài tập nếu có, và phiếu khám ban đầu với NPRS 0-10 cùng chỉ số ROM độ / MMT /5 / Special test / Functional test). Chỉ hỏi lại nếu thiếu tên bệnh nhân.\n\nGhi chú:\n${rawText}`,
+                  },
+                },
+              ],
+            },
+          };
+        }
+        if (promptName === "quick_followup_from_text") {
+          const patientName = String(promptArgs.patientName || "").trim();
+          const rawText = String(promptArgs.rawText || "").trim();
+          return {
+            jsonrpc: "2.0",
+            id,
+            result: {
+              description: "Phân tích buổi tái khám và gọi quick_followup.",
+              messages: [
+                {
+                  role: "user",
+                  content: {
+                    type: "text",
+                    text: `Hãy gọi tool quick_followup cho bệnh nhân "${patientName}" (dùng patientQuery nếu chưa biết patientId) để ghi nhận đầy đủ phản hồi, điểm đau NPRS, các chỉ số ROM/MMT/test mới, nhận định, can thiệp, kế hoạch và tracking bài tập (nếu có). Sau đó tóm tắt ngắn gọn metricsDelta.\n\nGhi chú buổi khám:\n${rawText}`,
+                  },
+                },
+              ],
+            },
+          };
+        }
+        if (promptName === "draft_soap_for_review") {
+          const patientName = String(promptArgs.patientName || "").trim();
+          const rawText = String(promptArgs.rawText || "").trim();
+          return {
+            jsonrpc: "2.0",
+            id,
+            result: {
+              description: "Tạo bản nháp SOAP để chuyên viên duyệt trước khi lưu.",
+              messages: [
+                {
+                  role: "user",
+                  content: {
+                    type: "text",
+                    text: `Hãy gọi tool quick_followup với saveAsDraft: true và copyPreviousMeasurements: true cho bệnh nhân "${patientName}" dựa trên ghi chú thô sau, để chuyên viên kiểm tra trên giao diện Evolve rồi bấm Lưu.\n\nGhi chú:\n${rawText}`,
+                  },
+                },
+              ],
+            },
+          };
+        }
+        return {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32602, message: `Prompt not found: ${promptName}` },
+        };
       }
 
       if (method === "resources/read") {
@@ -1186,5 +1885,6 @@ export function createMcpHandler({ db }) {
     handleMessage,
     tools: TOOL_DEFINITIONS,
     resources: RESOURCE_DEFINITIONS,
+    prompts: PROMPT_DEFINITIONS,
   };
 }

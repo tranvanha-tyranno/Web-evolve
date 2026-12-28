@@ -495,7 +495,7 @@ export function Admin({ app, auth, render }) {
               chỉ số đau/ROM/MMT, chương trình bài tập và nhật ký tập luyện.
             </p>
           </div>
-          <span className="status">13 tools · 2 resources</span>
+          <span className="status">16 tools · 3 prompts · 2 resources</span>
         </div>
         <div className="mcp-grid">
           <div className="mcp-block">
