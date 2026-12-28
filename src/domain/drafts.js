@@ -15,7 +15,7 @@ export function hasContent(d) {
   return Boolean(
     d.feedback?.trim() ||
     (d.pain !== null && d.pain !== "") ||
-    d.objective?.some((o) => o.value?.trim()) ||
+    d.objective?.some((o) => o.value?.trim() || o.context?.trim()) ||
     d.assessment?.trim() ||
     d.intervention?.trim() ||
     d.plan?.trim() ||

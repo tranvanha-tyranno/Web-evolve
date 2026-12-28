@@ -111,26 +111,26 @@
 .sidebar-user-meta {
   padding: 0 12px;
   font-size: 0.85rem;
-  color: var(--muted);
+  color: #b6d2d3;
   overflow-wrap: anywhere;
 }
 .sidebar-user-meta strong {
-  color: var(--ink);
+  color: #fff;
   display: block;
   font-size: 0.875rem;
 }
-.sidebar-logout {
+.sidebar-end .sidebar-logout {
   width: 100%;
   justify-content: flex-start;
   padding: 10px 14px;
   min-height: 42px;
-  color: var(--muted);
+  color: #e0eeee;
   background: transparent;
   border-color: transparent;
 }
-.sidebar-logout:hover {
-  color: #c34235;
-  background: var(--tint);
+.sidebar-end .sidebar-logout:hover {
+  color: #fff;
+  background: #ffffff16;
   border-color: transparent;
 }
 .is-compact #context .sidebar-user-meta,

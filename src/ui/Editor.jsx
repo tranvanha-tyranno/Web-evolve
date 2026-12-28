@@ -6,6 +6,9 @@ import {hasContent} from '../domain/drafts.js';
 import {titleFor} from './history.js';
 import {phaseCompare,episodeSummary} from './comparisons.js';
 import {toast} from './dom.js';
+import {BookOpen} from 'lucide-react';
+import {TestPicker,SourceLink} from './TestPicker.jsx';
+import {copyMeasurements} from '../domain/library.js';
 
 function Section({letter,title,initial,children}) {
   const [open,setOpen]=useState(Boolean(initial));
@@ -15,7 +18,8 @@ function Field({draft,change,name,label,hint,choices,short}) {
   const props={id:`f-${name}`,value:draft[name]??'',onChange:e=>change(name,e.target.value)};
   return <div className="field"><label htmlFor={props.id}>{label}</label>{choices?<select {...props}>{choices.map(c=><option key={c}>{c}</option>)}</select>:short?<input {...props} placeholder={hint}/>:<textarea {...props} rows={3} placeholder={hint}/>}</div>
 }
-function Measurements({app,change}) {
+function Measurements({app,change,auth}) {
+  const [picker,setPicker]=useState(false);
   const d=app.draft;
   const rows=d.objective;
   const table=useRef(null);
@@ -27,12 +31,21 @@ function Measurements({app,change}) {
     const list=app.notes().filter(n=>n.id!==d.id&&n.date<=d.date&&n.objective?.length);
     const prev=list.find(n=>n.phase===d.phase)||list.find(n=>n.type===types[0])||list[0];
     if(!prev)return toast('Chưa có mục đo trước đó');
-    change('objective',[...rows,...prev.objective.map(o=>({...o,value:''}))]);
+    const next=copyMeasurements(rows,prev.objective);
+    if(next.length===rows.length)return toast('Các mục đo đã có trong phiếu');
+    change('objective',next);
   }
-  return <><div className="row actions">{['ROM','MMT','Special test','Pain','Functional test','Khác'].map(k=><button key={k} onClick={()=>add(k)}><Plus size={16}/>{k}</button>)}<button className="link" onClick={copy}><Copy/>Sao chép lần trước</button></div>
+  return <><div className="lib-entry"><button className="primary" onClick={()=>setPicker(true)}><BookOpen/>Thư viện nghiệm pháp</button><button className="link" onClick={copy}><Copy/>Sao chép lần trước</button></div>
+    {picker&&<TestPicker auth={auth} app={app} close={()=>setPicker(false)} insert={next=>{change('objective',next);setPicker(false);toast(`Đã thêm ${next.length-rows.length} mục đo`)}}/>}
+    <div className="row actions"><small>Nhập tay</small>{['ROM','MMT','Special test','Pain','Functional test','Khác'].map(k=><button key={k} onClick={()=>add(k)}><Plus size={16}/>{k}</button>)}</div>
     {!!rows.length&&<div className="tablewrap" ref={table}><table className="measures"><thead><tr>{['Loại','Vị trí / test','Bên','Kết quả','Đơn vị',''].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((row,i)=>{
       const cell=(key,name)=><td><input aria-label={`${name} ${i+1}`} value={row[key]??''} placeholder={name} onChange={e=>update(i,key,e.target.value)}/></td>;
-      return <tr key={i}><td>{row.kind}</td>{cell('name','Vị trí / test')}<td><select aria-label={`Bên ${i+1}`} value={row.side} onChange={e=>update(i,'side',e.target.value)}>{['—','Trái','Phải','Hai bên'].map(v=><option key={v}>{v}</option>)}</select></td>{cell('value','Kết quả')}{cell('unit','Đơn vị')}<td><button className="bare danger" aria-label={`Xóa dòng ${i+1}`} onClick={()=>change('objective',rows.filter((_,j)=>j!==i))}><Trash2/></button></td></tr>
+      return <tr key={i}><td>{row.kind}</td><td>
+        <input aria-label={`Vị trí / test ${i+1}`} value={row.name} placeholder="Vị trí / test" onChange={e=>update(i,'name',e.target.value)}/>
+        <div className="lib-context"><details open={!!row.context}><summary>Điều kiện đo</summary>
+          <textarea aria-label={`Điều kiện đo ${i+1}`} placeholder={row.contextHint||'Tư thế, thiết bị, triệu chứng…'} value={row.context||''} onChange={e=>update(i,'context',e.target.value)}/>
+        </details><SourceLink source={row.source}/></div>
+      </td><td><select aria-label={`Bên ${i+1}`} value={row.side} onChange={e=>update(i,'side',e.target.value)}>{['—','Trái','Phải','Hai bên'].map(v=><option key={v}>{v}</option>)}</select></td>{cell('value','Kết quả')}{cell('unit','Đơn vị')}<td><button className="bare danger" aria-label={`Xóa dòng ${i+1}`} onClick={()=>change('objective',rows.filter((_,j)=>j!==i))}><Trash2/></button></td></tr>
     })}</tbody></table></div>}</>
 }
 
@@ -76,7 +89,7 @@ export function Editor({app,render,auth}) {
       <div className="pain"><div className="row"><h4>Mức độ đau <span className="muted">(NPRS)</span></h4><button className="link" disabled={d.pain==null} onClick={()=>change('pain',null)}><RotateCcw/>Bỏ chọn</button></div>
       <div className="scale" role="group" aria-label="Điểm đau NPRS">{Array.from({length:11},(_,i)=><button key={i} aria-pressed={d.pain===i} onClick={()=>change('pain',i)}>{i}</button>)}</div><div className="legend"><span>Không đau</span><span>Đau nhất</span></div></div>
     </Section>
-    <Section letter="O" title="Thăm khám và đo lường" initial={d.objective.length}><Measurements app={app} change={change}/></Section>
+    <Section letter="O" title="Thăm khám và đo lường" initial={d.objective.length}><Measurements app={app} change={change} auth={auth}/></Section>
     <Section letter="A" title="Nhận định" initial={d.assessment||d.goals}><div className={`grid2 ${follow?'single':''}`}>{field('assessment','Nhận định lâm sàng','Đánh giá tiến triển…')}{!follow&&field('goals','Mục tiêu & kết quả','Kết quả đã đạt…')}</div></Section>
     <Section letter="P" title="Kế hoạch" initial={d.intervention||d.plan||d.response||d.next||d.programIds.length||end||finish}>
       {app.tab==='phase'&&<ProgramChoices app={app} change={change}/>}

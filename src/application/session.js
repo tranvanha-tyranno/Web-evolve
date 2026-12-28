@@ -80,6 +80,7 @@ export function createSession(data, persist) {
     if (view === "overview") phaseId = null;
     if (id) phaseId = id;
     if (view === "phase") phaseId = currentPhase()?.id;
+    if (view === 'documents') return;
     prepare();
     save();
   }

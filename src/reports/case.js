@@ -1,10 +1,10 @@
 // Adapted from Evolve Clinical Notes, https://evolve-clinical-notes.dappledgiant256.chatgpt.site/
-import { types, phaseLabel, isSamplePatient } from "../domain/catalog.js";
+import { types, phaseLabel, phaseName, isSamplePatient } from "../domain/catalog.js";
 import { fmt } from "../shared/format.js";
 import { timing } from '../domain/schedule.js';
 import { visiblePhases } from "../domain/phases.js";
 import { reportModel } from "./note.js";
-import { valueText } from "./shared.js";
+import { valueText, measurementConditions, REPORT_VI } from "./shared.js";
 export function caseReportModel(x) {
   const ns = [...x.notes].sort((a, b) => a.date.localeCompare(b.date)),
     phs = visiblePhases(x),
@@ -13,9 +13,9 @@ export function caseReportModel(x) {
     follow = ns.filter((n) => n.type === types[1]),
     last = final || ns.at(-1);
   const meta = [
-    ["Bệnh nhân / Client", x.name],
-    ["Mã hồ sơ / ID", x.id],
-    ["Physiotherapist", x.therapist],
+    ["Bệnh nhân", x.name],
+    ["Mã hồ sơ", x.id],
+    ["Kỹ thuật viên", x.therapist],
     ["Ngày bắt đầu", fmt(x.start)],
     ["Báo cáo đến ngày", fmt(ns.at(-1)?.date)],
     ["Tình trạng / Status", x.status],
@@ -38,7 +38,7 @@ export function caseReportModel(x) {
     br = () => blocks.push({ kind: "pagebreak" });
   const key = (o) => [o.kind, o.name, o.side, o.unit].join("|");
   const isSample = isSamplePatient(x);
-  h("Case overview · Tổng quan hồ sơ");
+  h("Tổng quan hồ sơ");
   para(x.condition);
   para(x.goals);
   if (isSample)
@@ -49,14 +49,14 @@ export function caseReportModel(x) {
     ns.length +
       " ghi chú · " +
       follow.length +
-      " follow-up visits · " +
+      " buổi tái khám · " +
       phs.length +
-      " phase · " +
+      " giai đoạn · " +
       phs.reduce((s, ph) => s + ph.programs.length, 0) +
-      " exercise programs.",
+      " chương trình bài tập.",
   );
   if (initial && last) {
-    h("Overall change · So sánh đầu và cuối đợt");
+    h("So sánh đầu và cuối đợt");
     const a = initial.objective || [],
       b = last.objective || [],
       rows = [["Pain NPRS (/10)", initial.pain, last.pain]];
@@ -77,14 +77,14 @@ export function caseReportModel(x) {
     }
     table(["Chỉ số", fmt(initial.date), fmt(last.date)], rows, [0.6, 0.2, 0.2]);
   }
-  h("Phase pathway · Lộ trình");
+  h("Lộ trình phục hồi");
   table(
-    ["Phase", "Giai đoạn", "Từ - đến", "Trạng thái"],
+    ["Giai đoạn", "Tên giai đoạn", "Từ - đến", "Trạng thái"],
     phs.map((ph) => {
       const v = ns.filter((n) => n.phase === ph.id);
       return [
         phaseLabel(ph),
-        ph.name,
+        phaseName(ph.name),
         v.length ? fmt(v[0].date) + " - " + fmt(v.at(-1).date) : "—",
         ph.status,
       ];
@@ -93,12 +93,12 @@ export function caseReportModel(x) {
   );
   for (const visit of ns.filter((n) => n.type === types[0])) {
     br();
-    h("Initial Consultation · " + fmt(visit.date));
+    h("Khám ban đầu · " + fmt(visit.date));
     blocks.push(...reportModel(x, visit).blocks);
   }
   for (const ph of phs) {
     br();
-    h(phaseLabel(ph) + " · " + ph.name);
+    h(phaseLabel(ph) + " · " + phaseName(ph.name));
     para("Mục tiêu: " + (ph.goal || "Chưa ghi nhận"));
     const pn = ns.filter(
       (n) => n.phase === ph.id && ![types[0], types[4]].includes(n.type),
@@ -108,7 +108,7 @@ export function caseReportModel(x) {
         ph.status +
         " · " +
         pn.filter((n) => n.type === types[1]).length +
-        " follow-up · " +
+          " buổi tái khám · " +
         ph.programs.length +
         " chương trình",
     );
@@ -121,12 +121,12 @@ export function caseReportModel(x) {
             fmt(n.date) +
             " · " +
             (n.type === types[2]
-              ? "Assess"
+               ? "Đánh giá"
               : n.type === types[3]
-                ? "End"
+                ? "Cuối kỳ"
                 : n.type === types[1]
-                  ? "Visit"
-                  : "Note"),
+                  ? "Tái khám"
+                  : "Ghi chú"),
         ),
       ];
       const rows = [["Pain NPRS (/10)", ...pn.map((n) => n.pain)]];
@@ -158,31 +158,32 @@ export function caseReportModel(x) {
           [0.42, ...Array(b).fill(0.58 / b)],
         );
       }
-      h("Clinical notes · Đánh giá và ghi chú từng buổi");
+      h("Đánh giá và ghi chú từng buổi");
       for (const n of pn) {
-        para(n.type + " | " + fmt(n.date) + " | " + n.physio);
+        para((REPORT_VI[types.indexOf(n.type)]||n.type) + " | " + fmt(n.date) + " | " + n.physio);
         const schedule = timing(n.phaseSchedule);
         if (schedule) para('Lịch dự kiến: ' + schedule);
         if (n.feedback) para("S: " + n.feedback);
-        if (n.history) para("History: " + n.history);
+        if (n.history) para("Tiền sử: " + n.history);
+        measurementConditions(n).forEach(para);
         if (n.assessment) para("A: " + n.assessment);
-        if (n.goals) para("Goal: " + n.goals);
-        if (n.intervention) para("Intervention: " + n.intervention);
-        if (n.response) para("Response: " + n.response);
+        if (n.goals) para("Mục tiêu: " + n.goals);
+        if (n.intervention) para("Can thiệp: " + n.intervention);
+        if (n.response) para("Đáp ứng: " + n.response);
         if (n.plan) para("P: " + n.plan);
-        if (n.next) para("Next: " + n.next);
-        if (n.phaseOutcome) para("Phase outcome: " + n.phaseOutcome);
+        if (n.next) para("Hẹn đánh giá lại: " + n.next);
+        if (n.phaseOutcome) para("Kết quả giai đoạn: " + n.phaseOutcome);
         const names = (n.programIds || []).map(
           (id) =>
             n.snapshots?.find((z) => z.id === id)?.name ||
             ph.programs.find((z) => z.id === id)?.name ||
             id,
         );
-        if (names.length) para("Programs: " + names.join("; "));
+        if (names.length) para("Chương trình: " + names.join("; "));
       }
     }
     if (ph.programs.length) {
-      h("Exercise programs & daily tracking · Bài tập và theo dõi theo ngày");
+      h("Bài tập và theo dõi theo ngày");
       for (const pr of ph.programs) {
         para(pr.name + " | Từ " + fmt(pr.start));
         if (pr.notes) para(pr.notes);
@@ -216,13 +217,13 @@ export function caseReportModel(x) {
             tr,
             [0.15, 0.26, 0.24, 0.19, 0.16],
           );
-        } else para("Chưa có dữ liệu tracking.");
+        } else para("Chưa có dữ liệu theo dõi.");
       }
     }
   }
   for (const visit of ns.filter((n) => n.type === types[4])) {
     br();
-    h("Treatment Completion · " + fmt(visit.date));
+    h("Kết thúc điều trị · " + fmt(visit.date));
     blocks.push(...reportModel(x, visit).blocks);
   }
   if (x.id === "EV-DEMO-FOOTBALL") {
@@ -239,13 +240,13 @@ export function caseReportModel(x) {
   }
   return {
     isSample,
-    title: "Full Rehabilitation Case Report",
+    title: "Hồ sơ phục hồi chức năng",
     subtitle: isSample
       ? "Hồ sơ mẫu tham khảo toàn bộ đợt điều trị"
       : "Tổng hợp hồ sơ toàn bộ đợt điều trị",
     meta,
     blocks,
-    physio: x.therapist || "Physiotherapist",
+    physio: x.therapist || "Kỹ thuật viên",
     date: ns.at(-1)?.date || x.start,
     filename: "Evolve_" + x.id + "_Full_Rehabilitation_Case.pdf",
   };

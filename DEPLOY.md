@@ -55,6 +55,12 @@ Mặc định server lắng nghe tại `http://0.0.0.0:18473` (có thể đổi 
 
 > Khuyến nghị: sau khi đăng nhập thành công trên production, hãy đổi mã quản trị viên sang mã mạnh hơn trong mục **Quản trị → Đổi mã** nếu dịch vụ mở công khai trên Internet.
 
+## Thư viện tài liệu chung
+
+Quản trị viên vào **Quản lý → Thư viện tài liệu** để thêm, sửa hoặc xóa tài liệu. Mọi tài khoản đã đăng nhập có thể xem và tải. Chỉ đăng tài liệu được phép chia sẻ, không chứa thông tin bệnh nhân. Tệp có giới hạn 25 MB; nếu dùng thêm proxy bên ngoài, đặt giới hạn cho `/api/documents` ít nhất 26 MB để đủ chỗ cho biểu mẫu.
+
+Tệp và mô tả nằm trong bảng `documents` của SQLite. Sao lưu toàn bộ cơ sở dữ liệu để giữ thư viện. Bản JSON xuất từ hồ sơ bệnh nhân không chứa tài liệu chung. Bản ngoại tuyến vẫn có danh mục nghiệm pháp trong mục **Thăm khám và đo lường**.
+
 ## Trợ lý AI chat ngay trên web (Base URL + API Key)
 
 Không cần cài ứng dụng ngoài, bạn có thể chat nhập liệu trực tiếp tại mục **Trợ lý AI** trên giao diện web:

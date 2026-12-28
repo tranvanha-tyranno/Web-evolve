@@ -16,6 +16,7 @@ import {
   readJsonBody,
 } from "./security.js";
 import { createMcpHandler } from "./mcp.js";
+import { readDocument } from './documents.js';
 import { runAiChat, testAiConnection } from "./ai.js";
 
 const MIME = {
@@ -284,6 +285,33 @@ export function createRequestHandler({ db, config }) {
     if (!enforceCsrfAndFetchMetadata(req, res, config)) return;
 
     try {
+      const documentPath = /^\/api\/documents(?:\/([a-f0-9-]+)(\/file)?)?$/.exec(pathname);
+      if (documentPath) {
+        const [, id, file] = documentPath;
+        if (method === 'GET') {
+          if (!requireAuth(req, res)) return;
+          if (!id) return sendJson(res, 200, {documents: db.documents.list()});
+          if (file) {
+            const item = db.documents.file(id);
+            res.setHeader('Content-Type', 'application/octet-stream');
+            res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(item.filename).replace(/['()*]/g, c=>'%'+c.charCodeAt(0).toString(16))}`);
+            return res.end(item.file);
+          }
+        } else if (!file && (id ? ['PUT','DELETE'].includes(method) : method === 'POST')) {
+          const session = requireAdmin(req,res);
+          if (!session) return;
+          let key = id;
+          if (method === 'DELETE') db.documents.delete(id);
+          else {
+            const document = await readDocument(req);
+            if (!requireAdmin(req,res)) return;
+            key = db.documents.save(id, document);
+          }
+          db.logAudit({action:`document_${method.toLowerCase()}`,actorCodeId:session.codeId,actorLabel:session.label,detail:key,ip});
+          return sendJson(res, method==='POST'?201:200, {id:key});
+        }
+        return sendJson(res,405,{error:'Thao tác không được hỗ trợ.'});
+      }
       // Public health check
       if (method === "GET" && pathname === "/api/health") {
         db.ping();

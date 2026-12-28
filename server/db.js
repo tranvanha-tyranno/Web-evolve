@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { createDocumentStore } from './documents.js';
 import { mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -244,6 +245,7 @@ export function openDatabase(config) {
   }
 
   return {
+    documents: createDocumentStore(db),
     ping() {
       db.prepare("SELECT 1").get();
       return true;

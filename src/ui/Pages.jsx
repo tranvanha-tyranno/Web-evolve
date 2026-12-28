@@ -49,5 +49,7 @@ export function Profile({app,render,auth}) {
 export function Backup({app,auth}) {
   const isServer = Boolean(auth?.isServer);
   const canRestore = !isServer || auth?.user?.role === 'admin';
-  return <><div className="sectionhead"><h2>Sao lưu</h2></div><section className="card backup-page"><div className="tool-mark"><DatabaseBackup size={34}/></div><h3>{app.data.patients.length} hồ sơ {isServer?'trên máy chủ':'trên thiết bị'}</h3><p className="muted">Bản sao JSON gồm toàn bộ hồ sơ và bản nháp.{!canRestore?' Chỉ quản trị viên mới có thể khôi phục dữ liệu máy chủ.':''}</p><div className="row"><button className="primary" data-click="backup"><Download/>Xuất JSON</button>{canRestore && <button className="soft" data-click="chooseBackup"><Upload/>Nhập bản sao</button>}</div></section></>
+  return <><div className="sectionhead"><h2>Sao lưu</h2></div><section className="card backup-page"><div className="tool-mark"><DatabaseBackup size={34}/></div><h3>{app.data.patients.length} hồ sơ {isServer?'trên máy chủ':'trên thiết bị'}</h3><p className="muted">Bản sao JSON gồm toàn bộ hồ sơ và bản nháp.{!canRestore?' Chỉ quản trị viên mới có thể khôi phục dữ liệu máy chủ.':''}</p>
+    {isServer&&<small>Thư viện tài liệu dùng chung được lưu riêng trên máy chủ, không nằm trong tệp JSON.</small>}
+    <div className="row"><button className="primary" data-click="backup"><Download/>Xuất JSON</button>{canRestore && <button className="soft" data-click="chooseBackup"><Upload/>Nhập bản sao</button>}</div></section></>
 }

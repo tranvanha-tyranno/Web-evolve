@@ -1,5 +1,5 @@
 // Adapted from Evolve Clinical Notes, https://evolve-clinical-notes.dappledgiant256.chatgpt.site/
-import { types, phaseLabel, isSamplePatient } from "../domain/catalog.js";
+import { types, phaseLabel, phaseName, isSamplePatient } from "../domain/catalog.js";
 import { fmt } from "../shared/format.js";
 import { timing } from '../domain/schedule.js';
 import { sortedNotes } from "../domain/drafts.js";
@@ -19,16 +19,16 @@ export function reportModel(x, n) {
         [...eligible].reverse().find((z) => z.phase === ph.id)
       : [...eligible].reverse().find((z) => z.type === types[0]);
   const meta = [
-    ["Bệnh nhân / Client", x.name],
-    ["Mã hồ sơ / ID", x.id],
-    ["Ngày đánh giá / Date", fmt(n.date)],
-    ["Physiotherapist", n.physio],
-    ["Tình trạng / Condition", x.condition],
+    ["Bệnh nhân", x.name],
+    ["Mã hồ sơ", x.id],
+    ["Ngày đánh giá", fmt(n.date)],
+    ["Kỹ thuật viên", n.physio],
+    ["Tình trạng", x.condition],
   ];
   if (ph && !isInitial && !isFinal)
     meta.push([
-      "Giai đoạn / Phase",
-      phaseLabel(ph) + " · " + (n.phaseName || ph.name),
+      "Giai đoạn",
+      phaseLabel(ph) + " · " + phaseName(n.phaseName || ph.name),
     ]);
   if (timing(n.phaseSchedule)) meta.push(['Lịch dự kiến', timing(n.phaseSchedule)]);
   const blocks = [];
@@ -47,10 +47,10 @@ export function reportModel(x, n) {
       });
   };
   const has = (v) => v !== undefined && v !== null && String(v).trim() !== "";
-  h("Subjective · Phản hồi bệnh nhân");
+  h("S · Phản hồi bệnh nhân");
   para(n.feedback || "Chưa ghi nhận");
   if (has(n.history)) para(n.history);
-  h(isInitial ? "Objective · Kết quả đánh giá" : "Objective · So sánh chỉ số");
+  h(isInitial ? "O · Kết quả đánh giá" : "O · So sánh chỉ số");
   const key = (o) =>
     JSON.stringify([
       o.kind,
@@ -61,7 +61,7 @@ export function reportModel(x, n) {
   const baseRows = baseline?.objective || [],
     endRows = n.objective || [];
   if (baseline) {
-    para("Mốc so sánh: " + fmt(baseline.date) + " • " + baseline.type);
+    para("Mốc so sánh: " + fmt(baseline.date) + " • " + (REPORT_VI[types.indexOf(baseline.type)] || baseline.type));
     const rows = [];
     if (has(n.pain) || has(baseline.pain))
       rows.push([
@@ -105,31 +105,38 @@ export function reportModel(x, n) {
       );
     else para("Chưa ghi nhận chỉ số đo.");
   }
-  h("Assessment · Nhận định & mục tiêu");
+  const conditions = [baseline,n].filter(Boolean).flatMap(visit =>
+    (visit.objective||[]).filter(o=>o.context?.trim()).map(o=>[
+      `${visit===baseline?'Mốc so sánh':'Lần này'} · ${fmt(visit.date)}`,
+      [o.kind,o.name,o.side==='—'?'':o.side].filter(Boolean).join(' · '),o.context,
+    ])
+  );
+  table(['Lần đánh giá','Mục đo / bên','Điều kiện đo'],conditions,[0.23,0.34,0.43]);
+  h("A · Nhận định & mục tiêu");
   para(n.assessment || "Chưa ghi nhận");
   if (has(n.goals)) para("Mục tiêu / kết quả: " + n.goals);
-  if (idx === 3) para("Kết quả phase: " + (n.phaseOutcome || "Chưa kết luận"));
+  if (idx === 3) para("Kết quả giai đoạn: " + (n.phaseOutcome || "Chưa kết luận"));
   if (isInitial) {
-    h("Rehabilitation pathway · Lộ trình điều trị");
+    h("Lộ trình điều trị");
     const planned = (n.initialPlan || [])
       .map((id) => x.phases.find((z) => z.id === id))
       .filter(Boolean);
     if (planned.length)
       table(
         ["Giai đoạn", "Lịch dự kiến"],
-        planned.map((z) => [z.name, timing(n.initialSchedule?.find(s=>s.id===z.id)) || '—']),
+        planned.map((z) => [phaseName(z.name), timing(n.initialSchedule?.find(s=>s.id===z.id)) || '—']),
         [0.4, 0.6],
       );
     else para("Chưa lưu lộ trình trong bản đánh giá này.");
   }
   if (idx === 3 && ph) {
-    h("Phase activity · Tổng quan giai đoạn");
+    h("Tổng quan giai đoạn");
     const visits = eligible.filter(
       (z) => z.phase === ph.id && z.type === types[1],
     );
-    para("Số buổi Follow-up đã ghi nhận: " + visits.length);
+    para("Số buổi tái khám đã ghi nhận: " + visits.length);
     table(
-      ["Chương trình", "Ngày tracking đã tạo", "Bài đã ghi hoàn thành"],
+      ["Chương trình", "Ngày theo dõi đã tạo", "Bài đã ghi hoàn thành"],
       ph.programs.map((pr) => {
         const days = Object.values(pr.tracking || {}).filter(
           (d) => d.date <= n.date,
@@ -148,7 +155,7 @@ export function reportModel(x, n) {
     );
   }
   if (isFinal) {
-    h("Episode summary · Tổng kết đợt điều trị");
+    h("Tổng kết đợt điều trị");
     const ep = n.episodeSnapshot || [];
     const active = eligible.filter(
       (z) => x.phases.find((y) => y.id === z.phase)?.key !== "maintenance",
@@ -156,17 +163,17 @@ export function reportModel(x, n) {
     const visitCount = ep.length && ep.every(item=>Number.isSafeInteger(item.visits) && item.visits>=0)
       ? ep.reduce((total,item)=>total+item.visits,0)
       : active.filter((z) => z.type === types[1]).length;
-    para("Số buổi Follow-up đã ghi nhận trong đợt điều trị tích cực: " + visitCount);
+    para("Số buổi tái khám đã ghi nhận trong đợt điều trị tích cực: " + visitCount);
     if (ep.length)
       table(
         ["Giai đoạn", "Trạng thái", "Kết quả"],
-        ep.map((z) => [[z.name,timing(z.schedule)].filter(Boolean).join(' · '), z.status, z.outcome]),
+        ep.map((z) => [[phaseName(z.name),timing(z.schedule)].filter(Boolean).join(' · '), z.status, z.outcome]),
         [0.42, 0.28, 0.3],
       );
     if (has(n.disposition)) para("Hướng theo dõi: " + n.disposition);
   }
   if (has(n.intervention) || n.snapshots?.length || n.programIds?.length) {
-    h("Intervention & Exercise · Can thiệp và bài tập");
+    h("Can thiệp và bài tập");
     para(n.intervention);
     const snapshots = n.snapshots || [];
     snapshots.forEach((pr) => {
@@ -192,7 +199,7 @@ export function reportModel(x, n) {
         [0.28, 0.22, 0.15, 0.21, 0.14],
       );
       if (has(pr.notes)) para(pr.notes);
-      if (has(track?.note)) para("Ghi chú tracking: " + track.note);
+      if (has(track?.note)) para("Ghi chú theo dõi: " + track.note);
     });
     const missing = (n.programIds || []).filter(
       (id) => !snapshots.some((z) => z.id === id),
@@ -206,19 +213,19 @@ export function reportModel(x, n) {
       );
   }
   if (has(n.response)) {
-    h("Response · Đáp ứng sau điều trị");
+    h("Đáp ứng sau điều trị");
     para(n.response);
   }
-  h("Plan & Follow-up · Kế hoạch tiếp theo");
+  h("P · Kế hoạch tiếp theo");
   para(n.plan || "Chưa ghi nhận");
   if (has(n.next)) para("Tái khám / đánh giá lại: " + n.next);
   return {
     isSample: isSamplePatient(x),
-    title: REPORT_NAMES[idx],
-    subtitle: REPORT_VI[idx],
+    title: REPORT_VI[idx],
+    subtitle: REPORT_NAMES[idx],
     meta,
     blocks,
-    physio: n.physio || "Physiotherapist",
+    physio: n.physio || "Kỹ thuật viên",
     date: n.date,
     filename:
       "Evolve_" +

@@ -52,6 +52,19 @@ test("Full-stack E2E: Login, Admin console, real patient persistence, clean PDF 
     assert.equal(await page.locator("#view h2").first().innerText(), "Tổng quan hồ sơ");
 
     // Sample patient PDF still carries sample stamp
+    await page.getByRole('button',{name:'Thư viện tài liệu',exact:true}).click();
+    await page.getByRole('button',{name:'Thêm tài liệu'}).click();
+    await page.getByLabel('Tên tài liệu').fill('Đánh giá khớp gối');
+    await page.locator('[name=file]').setInputFiles({name:'Gối.txt',mimeType:'text/plain',buffer:Buffer.from('Tài liệu')});
+    await page.getByRole('button',{name:'Lưu tài liệu'}).click();
+    await page.getByText('Đánh giá khớp gối',{exact:true}).waitFor();
+    await page.getByLabel('Tìm tài liệu').fill('khop goi');
+    const [file]=await Promise.all([page.waitForEvent('download'),page.getByText('Tải tệp').click()]);
+    assert.equal(file.suggestedFilename(),'Gối.txt');
+    assert.equal(await readFile(await file.path(),'utf8'),'Tài liệu');
+    await page.setViewportSize({width:375,height:812});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.setViewportSize({width:1440,height:960});
     await page.getByRole("button", { name: "Hồ sơ PDF", exact: true }).first().click();
     assert.match(await page.locator("#patientPaper").innerText(), /HỒ SƠ MẪU THAM KHẢO/);
 
@@ -67,6 +80,21 @@ test("Full-stack E2E: Login, Admin console, real patient persistence, clean PDF 
 
     await page.getByRole("button", { name: "Bắt đầu khám" }).click();
     await page.locator("#f-feedback").fill("Đau vai phải khi giơ tay");
+    await page.getByText('Thăm khám và đo lường',{exact:true}).click();
+    await page.getByRole('button',{name:'Thư viện nghiệm pháp'}).click();
+    const picker=page.getByRole('dialog');
+    await picker.getByLabel('Tìm nghiệm pháp').fill('NPRS');
+    await picker.getByText('NPRS khi nghỉ',{exact:true}).click();
+    await picker.getByRole('button',{name:'Thư viện tài liệu'}).click();
+    await picker.getByText('Đánh giá khớp gối',{exact:true}).waitFor();
+    await picker.getByRole('button',{name:'Về nghiệm pháp'}).click();
+    await page.setViewportSize({width:375,height:812});
+    assert.ok(await picker.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await picker.getByRole('button',{name:'Thêm 1 mục đo'}).click();
+    await page.setViewportSize({width:1440,height:960});
+    await page.getByLabel('Kết quả 1',{exact:true}).fill('3');
+    await page.getByText('Điều kiện đo',{exact:true}).click();
+    await page.getByLabel('Điều kiện đo 1',{exact:true}).fill('Sau khi nghỉ 5 phút');
     await page.getByRole("button", { name: "Lưu ghi chú" }).click();
     await page.waitForTimeout(400);
 
@@ -79,6 +107,7 @@ test("Full-stack E2E: Login, Admin console, real patient persistence, clean PDF 
     const paperText = await page.locator("#patientPaper").innerText();
     assert.doesNotMatch(paperText, /DEMO|BẢN MẪU|HỒ SƠ MẪU|mô phỏng/i);
     assert.match(paperText, /Đau vai phải khi giơ tay/);
+    assert.match(paperText, /Sau khi nghỉ 5 phút/);
     const [pdf] = await Promise.all([
       page.waitForEvent("download", { timeout: 20000 }),
       page.locator("#downloadPdf").click(),

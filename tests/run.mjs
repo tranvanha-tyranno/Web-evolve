@@ -32,6 +32,7 @@ try {
       "--test",
       "--test-concurrency=1",
       "tests/domain.mjs",
+      "tests/library.mjs",
       "tests/results.mjs",
       "tests/results-ui.mjs",
       "tests/schedule.mjs",

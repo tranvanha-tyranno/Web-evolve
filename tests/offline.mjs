@@ -25,6 +25,14 @@ test("Offline package has private actions, creates exercise tracking, and export
       await page.locator("[onclick],[onchange],[oninput]").count(),
       0,
     );
+    await click('Khám ban đầu');
+    await page.getByText('Thăm khám và đo lường',{exact:true}).click();
+    await click('Thư viện nghiệm pháp');
+    assert.equal(await page.getByRole('button',{name:'Thư viện tài liệu'}).count(),0);
+    await page.getByLabel('Tìm nghiệm pháp').fill('goi arom');
+    await page.getByRole('checkbox',{name:/Gối AROM · Gập.*Trái/}).first().check();
+    await click('Thêm 1 mục đo');
+    assert.equal(await page.getByLabel('Bên 1',{exact:true}).inputValue(),'Trái');
     await click("Điều trị");
     await click("Bài tập");
     await click("＋ Chương trình");

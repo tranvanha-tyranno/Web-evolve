@@ -170,6 +170,45 @@ test("API health, auth, CSRF, persistence, optimistic concurrency, RBAC, admin C
   assert.equal(staffLogin.json.user.role, "physio");
   const staffCookie = cookieFrom(staffLogin.res);
 
+  await t.test('Shared documents: admin writes, authenticated downloads, no patient changes', async () => {
+    const path = '/api/documents';
+    const docs = (Cookie, method='GET', suffix='', body) => fetch(ctx.baseUrl + path + suffix, {method, headers:{Cookie}, body});
+    assert.equal((await docs('')).status,401);
+    const form = new FormData();
+    form.set('title','Tài liệu gối');
+    assert.equal((await docs(staffCookie,'POST','',form)).status,403);
+    assert.equal((await docs(adminCookie,'POST','',form)).status,400);
+    form.set('url','file:///not-a-reference');
+    assert.equal((await docs(adminCookie,'POST','',form)).status,400);
+    form.delete('url');
+    form.set('file',new Blob(['hello']),'test.html');
+    assert.equal((await docs(adminCookie,'POST','',form)).status,400);
+    form.set('file',new Blob([new Uint8Array(25*1024*1024+1)]),'test.txt');
+    assert.equal((await docs(adminCookie,'POST','',form)).status,413);
+    form.set('file',new Blob(['tham khảo']),'Gối.txt');
+    const created=await docs(adminCookie,'POST','',form);
+    assert.equal(created.status,201);
+    const {documents:[item]}=await (await docs(staffCookie)).json();
+    assert.equal(item.filename,'Gối.txt');
+    assert.equal(item.file,undefined);
+    const suffix='/'+item.id;
+    form.delete('file');
+    form.set('title','Đã sửa');
+    assert.equal((await docs(staffCookie,'PUT',suffix,form)).status,403);
+    assert.equal((await docs(adminCookie,'PUT',suffix,form)).status,200);
+    assert.equal((await docs('','GET',suffix+'/file')).status,401);
+    const file=await docs(staffCookie,'GET',suffix+'/file');
+    assert.match(file.headers.get('content-disposition'),/^attachment/);
+    assert.equal(await file.text(),'tham khảo');
+    assert.equal((await docs(staffCookie,'DELETE',suffix)).status,403);
+    form.set('removeFile','on');
+    form.set('note','Nội dung ghi chú');
+    assert.equal((await docs(adminCookie,'PUT',suffix,form)).status,200);
+    assert.equal((await docs(adminCookie,'GET',suffix+'/file')).status,404);
+    assert.equal((await docs(adminCookie,'DELETE',suffix)).status,200);
+    assert.deepEqual((await (await docs(staffCookie)).json()).documents,[]);
+  });
+
   const staffData = await req("/api/data", {
     headers: { Cookie: staffCookie },
   });

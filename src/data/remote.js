@@ -6,7 +6,9 @@ async function request(path, { method = "GET", body, keepalive = false } = {}) {
     headers,
     keepalive,
   };
-  if (body !== undefined) {
+  if (body instanceof FormData) {
+    init.body = body;
+  } else if (body !== undefined) {
     headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(body);
   }
@@ -34,6 +36,9 @@ export const authLogout = () =>
   request("/api/auth/logout", { method: "POST" });
 
 export const fetchData = () => request("/api/data");
+export const listDocuments = () => request('/api/documents');
+export const saveDocument = (id, body) => request(id ? `/api/documents/${id}` : '/api/documents', {method:id?'PUT':'POST',body});
+export const deleteDocument = id => request(`/api/documents/${id}`, {method:'DELETE'});
 export const saveData = (version, data, { keepalive = false } = {}) =>
   request("/api/data", {
     method: "PUT",

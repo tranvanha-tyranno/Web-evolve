@@ -9,6 +9,8 @@ import {PhaseBar,HistoryPage,Profile,Backup} from './Pages.jsx';
 import {Programs,Tracking} from './Exercises.jsx';
 import {Admin} from './Admin.jsx';
 import {AiChat} from './AiChat.jsx';
+import {Library} from 'lucide-react';
+import {Documents} from './Documents.jsx';
 
 const baseRoutes = [
   ['Hồ sơ', [
@@ -33,7 +35,7 @@ const exercisePages = ['programs','tracking'];
 
 function routesFor(auth) {
   if (!auth?.isServer) return baseRoutes;
-  const extra = [['ai', 'Trợ lý AI', Sparkles, AiChat]];
+  const extra = [['documents','Thư viện tài liệu',Library,Documents],['ai', 'Trợ lý AI', Sparkles, AiChat]];
   if (auth?.user?.role === 'admin') {
     extra.push(['admin', 'Quản trị', ShieldCheck, Admin]);
   }

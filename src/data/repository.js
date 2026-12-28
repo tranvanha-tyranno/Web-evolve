@@ -41,7 +41,8 @@ function checkNote(n) {
   check(
     Array.isArray(n.objective) &&
       n.objective.every((o) =>
-        ["name", "unit", "value"].every((k) => typeof o[k] === "string"),
+        ["name", "unit", "value"].every((k) => typeof o[k] === "string") &&
+        ['context','contextHint','testId','source'].every(k=>o[k]==null||typeof o[k]==='string'),
       ),
   );
   check(Array.isArray(n.programIds) && n.programIds.every(isId));

@@ -34,8 +34,8 @@ export const phaseName = (name) => localizedNames.get(name) || name;
 export function phaseLabel(ph) {
   const i = phaseOf(ph);
   return i >= 0
-    ? "Phase " + (i + 1)
+    ? "Giai đoạn " + (i + 1)
     : ph.key === "maintenance"
-      ? "Optional follow-up"
+      ? "Duy trì / tái đánh giá"
       : "Giai đoạn khác";
 }
