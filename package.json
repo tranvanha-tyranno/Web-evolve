@@ -6,6 +6,7 @@
     "dev": "node build.mjs --dev",
     "build": "node build.mjs",
     "start": "node server/index.js",
+    "mcp": "node server/mcp-stdio.js",
     "cli": "node server/cli.js",
     "test": "node build.mjs && node tests/run.mjs"
   },

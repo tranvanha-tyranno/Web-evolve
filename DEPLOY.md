@@ -55,6 +55,49 @@ Mặc định server lắng nghe tại `http://0.0.0.0:18473` (có thể đổi 
 
 > Khuyến nghị: sau khi đăng nhập thành công trên production, hãy đổi mã quản trị viên sang mã mạnh hơn trong mục **Quản trị → Đổi mã** nếu dịch vụ mở công khai trên Internet.
 
+## Kết nối AI (MCP Server)
+
+Server tích hợp sẵn **Model Context Protocol (MCP)** không cần cài thêm package, chạy chung cổng `18473` tại endpoint `/mcp`. Mọi thao tác của AI đều kiểm tra schema qua `normalizeData`, xác thực bằng mã truy cập (`Authorization: Bearer <MA_TRUY_CAP>` hoặc `X-API-Key`) và ghi lại vào **Nhật ký hoạt động** (`mcp.*`).
+
+### Streamable HTTP (khuyên dùng cho Claude, Cursor, Antigravity, v.v.)
+```json
+{
+  "mcpServers": {
+    "evolve": {
+      "url": "http://<IP-VPS>:18473/mcp",
+      "headers": {
+        "Authorization": "Bearer <MA_TRUY_CAP>"
+      }
+    }
+  }
+}
+```
+
+### Stdio Proxy trên máy cá nhân (nếu ứng dụng AI chỉ hỗ trợ stdio)
+```json
+{
+  "mcpServers": {
+    "evolve": {
+      "command": "node",
+      "args": ["server/mcp-stdio.js"],
+      "env": {
+        "EVOLVE_URL": "http://<IP-VPS>:18473",
+        "EVOLVE_ACCESS_CODE": "<MA_TRUY_CAP>"
+      }
+    }
+  }
+}
+```
+> Khuyến nghị: vào **Quản trị → Mã truy cập** tạo một mã riêng cho AI (chọn quyền `physio` nếu không muốn AI xóa hồ sơ, hoặc `admin` nếu muốn toàn quyền).
+
+### 13 MCP Tools có sẵn
+- `get_clinical_catalog` — danh mục giai đoạn, loại ghi chú, loại chỉ số & đơn vị mặc định.
+- `list_patients`, `get_patient`, `create_patient`, `update_patient`, `delete_patient` (`admin`).
+- `update_rehab_plan`, `update_phase` — bật/tắt giai đoạn, duy trì, đặt lịch & tần suất buổi/tuần.
+- `list_notes`, `create_or_update_note` — ghi/chỉnh sửa SOAP, NPRS, ROM/MMT/Special/Functional test (có chế độ `saveAsDraft: true`).
+- `get_metrics_summary` — tổng hợp chuỗi diễn tiến và `delta` các chỉ số.
+- `create_or_update_program`, `record_exercise_tracking` — tạo chương trình bài tập và ghi nhật ký tập hằng ngày.
+
 ## Sao lưu định kỳ (Cron)
 ```bash
 chmod +x deploy/backup.sh

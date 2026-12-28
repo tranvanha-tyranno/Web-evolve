@@ -14,6 +14,8 @@ import {
   Database,
   FileText,
   Activity,
+  Bot,
+  Copy,
 } from "lucide-react";
 import {
   adminOverview,
@@ -179,6 +181,48 @@ export function Admin({ app, auth, render }) {
 
   const currentCodeId = auth?.user?.codeId;
   const activeAdmins = codes.filter((c) => c.role === "admin" && c.active).length;
+  const origin =
+    typeof window !== "undefined" ? window.location.origin : "http://<IP-VPS>:18473";
+  const mcpUrl = `${origin}/mcp`;
+  const httpConfig = JSON.stringify(
+    {
+      mcpServers: {
+        evolve: {
+          url: mcpUrl,
+          headers: {
+            Authorization: "Bearer <MA_TRUY_CAP>",
+          },
+        },
+      },
+    },
+    null,
+    2,
+  );
+  const stdioConfig = JSON.stringify(
+    {
+      mcpServers: {
+        evolve: {
+          command: "node",
+          args: ["server/mcp-stdio.js"],
+          env: {
+            EVOLVE_URL: origin,
+            EVOLVE_ACCESS_CODE: "<MA_TRUY_CAP>",
+          },
+        },
+      },
+    },
+    null,
+    2,
+  );
+
+  async function copyText(text, msg) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(msg);
+    } catch {
+      toast("Không tự động sao chép được. Hãy bôi đen và copy thủ công.");
+    }
+  }
 
   return (
     <div className="admin-page">
@@ -438,6 +482,60 @@ export function Admin({ app, auth, render }) {
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section className="card admin-section">
+        <div className="sectionhead">
+          <div>
+            <h3>
+              <Bot size={20} className="inline-icon" /> Kết nối AI (MCP Server)
+            </h3>
+            <p>
+              Cho phép trợ lý AI đọc/tạo/điều chỉnh hồ sơ, lộ trình, ghi chú SOAP,
+              chỉ số đau/ROM/MMT, chương trình bài tập và nhật ký tập luyện.
+            </p>
+          </div>
+          <span className="status">13 tools · 2 resources</span>
+        </div>
+        <div className="mcp-grid">
+          <div className="mcp-block">
+            <div className="mcp-head">
+              <strong>Streamable HTTP (khuyên dùng)</strong>
+              <button
+                type="button"
+                className="small soft"
+                onClick={() => copyText(httpConfig, "Đã sao chép cấu hình HTTP MCP.")}
+              >
+                <Copy size={15} />
+                Sao chép
+              </button>
+            </div>
+            <pre className="mcp-snippet">
+              <code>{httpConfig}</code>
+            </pre>
+          </div>
+          <div className="mcp-block">
+            <div className="mcp-head">
+              <strong>Local Stdio Proxy (cho ứng dụng chỉ hỗ trợ stdio)</strong>
+              <button
+                type="button"
+                className="small soft"
+                onClick={() => copyText(stdioConfig, "Đã sao chép cấu hình Stdio MCP.")}
+              >
+                <Copy size={15} />
+                Sao chép
+              </button>
+            </div>
+            <pre className="mcp-snippet">
+              <code>{stdioConfig}</code>
+            </pre>
+          </div>
+        </div>
+        <p className="muted mcp-note">
+          Endpoint: <code>{mcpUrl}</code> · Nên tạo một mã truy cập riêng cho AI ở bảng
+          phía trên và thay vào <code>&lt;MA_TRUY_CAP&gt;</code>. Mọi thao tác của AI đều
+          được ghi lại trong Nhật ký hoạt động.
+        </p>
       </section>
 
       <section className="card admin-section">

@@ -319,6 +319,22 @@ export function openDatabase(config) {
         return { version: nextVersion, data: readDataInternal().data };
       });
     },
+    mutateData(mutatorFn) {
+      return withTransaction(() => {
+        const current = readDataInternal();
+        const result = mutatorFn(current.data);
+        let normalized;
+        try {
+          normalized = normalizeData(current.data);
+        } catch (err) {
+          throw httpError(400, err.message || "Cấu trúc hồ sơ không hợp lệ.");
+        }
+        const nextVersion = current.version + 1;
+        writeClinicData(normalized);
+        setMeta("data_version", String(nextVersion));
+        return { version: nextVersion, result };
+      });
+    },
     authenticateCode(rawCode) {
       const candidate = String(rawCode ?? "").trim();
       if (!candidate || candidate.length > 128) {

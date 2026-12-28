@@ -15,6 +15,7 @@ import {
   getClientIp,
   readJsonBody,
 } from "./security.js";
+import { createMcpHandler } from "./mcp.js";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -90,6 +91,14 @@ export function createRequestHandler({ db, config }) {
     windowMs: config.rateLimitWindowMs,
     maxAttempts: config.rateLimitMaxAttempts,
   });
+  const mcp = createMcpHandler({ db });
+
+  function extractBearerOrKey(req) {
+    const auth = String(req.headers.authorization || "").trim();
+    if (/^bearer\s+/i.test(auth)) return auth.replace(/^bearer\s+/i, "").trim();
+    const apiKey = String(req.headers["x-api-key"] || "").trim();
+    return apiKey || "";
+  }
 
   function getAuthSession(req) {
     const token = readSessionToken(req);
@@ -129,6 +138,136 @@ export function createRequestHandler({ db, config }) {
 
     const { pathname } = url;
     const method = req.method || "GET";
+    const ip = getClientIp(req, config);
+
+    if (pathname === "/mcp") {
+      res.setHeader("Cache-Control", "no-store");
+      if (method === "GET") {
+        res.statusCode = 405;
+        res.setHeader("Allow", "POST, DELETE");
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: null,
+            error: {
+              code: -32000,
+              message: "Use POST /mcp for stateless Streamable HTTP MCP requests.",
+            },
+          }),
+        );
+        return;
+      }
+      if (method === "DELETE") {
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+      if (method !== "POST") {
+        res.statusCode = 405;
+        res.setHeader("Allow", "POST, DELETE");
+        res.end();
+        return;
+      }
+
+      const tokenCode = extractBearerOrKey(req);
+      let actor = null;
+      if (tokenCode) {
+        const check = limiter.check(ip);
+        if (!check.allowed) {
+          res.setHeader("Retry-After", String(check.retryAfterSec));
+          sendJson(res, 429, {
+            jsonrpc: "2.0",
+            id: null,
+            error: {
+              code: -32000,
+              message: `Thử sai quá nhiều lần. Vui lòng thử lại sau ${check.retryAfterSec} giây.`,
+            },
+          });
+          return;
+        }
+        const user = db.authenticateCode(tokenCode);
+        if (!user) {
+          limiter.recordFailure(ip);
+          db.logAudit({
+            action: "mcp_auth_failed",
+            detail: "Xác thực MCP thất bại",
+            ip,
+          });
+          res.setHeader("WWW-Authenticate", 'Bearer realm="evolve-mcp"');
+          sendJson(res, 401, {
+            jsonrpc: "2.0",
+            id: null,
+            error: { code: -32001, message: "Mã truy cập MCP không hợp lệ." },
+          });
+          return;
+        }
+        limiter.reset(ip);
+        actor = {
+          codeId: user.id,
+          label: `${user.label} (MCP)`,
+          role: user.role,
+          ip,
+        };
+      } else {
+        if (!enforceCsrfAndFetchMetadata(req, res, config)) return;
+        const session = getAuthSession(req);
+        if (!session) {
+          res.setHeader("WWW-Authenticate", 'Bearer realm="evolve-mcp"');
+          sendJson(res, 401, {
+            jsonrpc: "2.0",
+            id: null,
+            error: {
+              code: -32001,
+              message: "Thiếu Authorization: Bearer <access_code> hoặc phiên đăng nhập.",
+            },
+          });
+          return;
+        }
+        actor = {
+          codeId: session.codeId,
+          label: `${session.label} (MCP)`,
+          role: session.role,
+          ip,
+        };
+      }
+
+      try {
+        const body = await readJsonBody(req, config.maxBodyBytes);
+        if (Array.isArray(body)) {
+          const responses = body
+            .map((item) => mcp.handleMessage(item, actor))
+            .filter(Boolean);
+          if (!responses.length) {
+            res.statusCode = 202;
+            res.end();
+            return;
+          }
+          sendJson(res, 200, responses);
+          return;
+        }
+        const response = mcp.handleMessage(body, actor);
+        if (!response) {
+          res.statusCode = 202;
+          res.end();
+          return;
+        }
+        sendJson(res, 200, response);
+      } catch (err) {
+        const status = Number.isInteger(err?.status) ? err.status : 500;
+        sendJson(res, status, {
+          jsonrpc: "2.0",
+          id: null,
+          error: {
+            code: status === 400 ? -32700 : -32000,
+            message:
+              status >= 500
+                ? "Lỗi máy chủ MCP nội bộ."
+                : err.message,
+          },
+        });
+      }
+      return;
+    }
 
     if (!pathname.startsWith("/api/")) {
       if (config.staticDir && (method === "GET" || method === "HEAD")) {
@@ -142,8 +281,6 @@ export function createRequestHandler({ db, config }) {
     res.setHeader("Cache-Control", "no-store");
 
     if (!enforceCsrfAndFetchMetadata(req, res, config)) return;
-
-    const ip = getClientIp(req, config);
 
     try {
       // Public health check

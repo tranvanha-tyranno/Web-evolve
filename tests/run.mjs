@@ -48,6 +48,7 @@ try {
     "--test",
     "--test-concurrency=1",
     "tests/api.mjs",
+    "tests/mcp.mjs",
     "tests/server-e2e.mjs",
   ]);
 
