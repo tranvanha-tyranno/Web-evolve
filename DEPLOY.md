@@ -1,33 +1,50 @@
-# Hướng dẫn triển khai Evolve lên VPS (Docker + Nginx)
+# Hướng dẫn triển khai Evolve lên VPS (Zero-Build)
 
-## 1. Yêu cầu hệ thống
-- VPS Linux (Ubuntu 22.04/24.04 khuyến nghị), tối thiểu 1 vCPU / 1 GB RAM.
-- Đã cài đặt **Docker** và **Docker Compose v2** (`docker compose version`).
-- Mở cổng `80` (và `443` nếu dùng HTTPS).
+Dự án đã được **build sẵn thư mục `dist/`** và cấu hình chạy bằng image chính thức (`node:24-alpine`, `nginx:1.27-alpine`). Trên VPS **không cần** `npm install`, `npm run build` hay `docker build`.
 
-## 2. Chuẩn bị biến môi trường
+Cổng mặc định: **`18473`** (tránh trùng với các dịch vụ đang chạy trên cổng `80`, `443`, `3000`, `8080`, ...).
+
+## Cách 1: Chạy bằng Docker Compose (khuyến nghị)
+
 ```bash
+git clone https://github.com/tranvanha-tyranno/Web-evolve.git
+cd Web-evolve
 cp .env.example .env
+docker compose up -d
 ```
-Chỉnh sửa `.env` nếu cần:
-- `HTTP_PORT=80` (hoặc cổng khác nếu đứng sau proxy ngoài).
-- `ADMIN_ACCESS_CODE=nguyentanbao` (chỉ dùng để tạo mã quản trị viên **lần đầu** khi CSDL trống).
-- `COOKIE_SECURE=auto` (đặt `true` khi đã bật HTTPS).
-- `SESSION_TTL_HOURS=168` (7 ngày).
 
-## 3. Khởi chạy hệ thống
-```bash
-docker compose up -d --build
-```
 Kiểm tra trạng thái:
 ```bash
 docker compose ps
-curl http://localhost/api/health
+curl http://localhost:18473/api/health
 ```
 Kết quả mong đợi: `{"ok":true,"db":"ok"}`.
 
-## 4. Đăng nhập lần đầu
-1. Mở trình duyệt truy cập `http://<IP-hoặc-domain>`.
+Truy cập ứng dụng tại:
+```
+http://<IP-VPS>:18473
+```
+Nếu muốn dùng tên miền + HTTPS qua Nginx/Caddy có sẵn trên VPS, chỉ cần reverse proxy về `http://127.0.0.1:18473` (nhớ giữ header `Host`, `X-Forwarded-For`, `X-Forwarded-Proto`) và đặt `COOKIE_SECURE=true` trong `.env`.
+
+### Cập nhật phiên bản mới
+```bash
+git pull
+docker compose restart
+```
+Dữ liệu SQLite nằm trong named volume `evolve_data`, không bị mất khi cập nhật hay khởi động lại container.
+
+## Cách 2: Chạy trực tiếp bằng Node 24 (không cần Docker)
+Không cần `npm install` (backend dùng built-in `node:http` & `node:sqlite`):
+```bash
+git clone https://github.com/tranvanha-tyranno/Web-evolve.git
+cd Web-evolve
+cp .env.example .env
+node server/index.js
+```
+Mặc định server lắng nghe tại `http://0.0.0.0:18473` (có thể đổi qua biến `PORT`).
+
+## Đăng nhập lần đầu
+1. Mở ứng dụng trên trình duyệt.
 2. Nhập mã truy cập quản trị viên (mã 1): `nguyentanbao`.
 3. Vào mục **Quản trị** ở thanh bên trái để:
    - Xem thống kê hồ sơ, số ghi chú, dung lượng CSDL, phiên đang hoạt động.
@@ -36,22 +53,9 @@ Kết quả mong đợi: `{"ok":true,"db":"ok"}`.
    - Xóa 2 hồ sơ mẫu (`EV-DEMO`, `EV-DEMO-FOOTBALL`) khi bắt đầu dùng hồ sơ thật.
    - Xem nhật ký bảo mật và đăng xuất các thiết bị khác.
 
-> Khuyến nghị: sau khi đăng nhập thành công trên production, hãy đổi mã quản trị viên sang mã mạnh hơn trong mục **Quản trị → Đổi mã** nếu tên miền public trên internet.
+> Khuyến nghị: sau khi đăng nhập thành công trên production, hãy đổi mã quản trị viên sang mã mạnh hơn trong mục **Quản trị → Đổi mã** nếu dịch vụ mở công khai trên Internet.
 
-## 5. Bật HTTPS với Let's Encrypt (Certbot)
-Khi đã trỏ tên miền (ví dụ `evolve.yourdomain.com`) về IP VPS:
-1. Cài Certbot trên host và cấp chứng chỉ:
-   ```bash
-   sudo certbot certonly --webroot -w /var/www/certbot -d evolve.yourdomain.com
-   ```
-2. Sao chép [deploy/nginx/default-ssl.conf](deploy/nginx/default-ssl.conf), thay `example.com` bằng tên miền thật.
-3. Gắn cổng `443:443`, thư mục `/etc/letsencrypt:ro` và `/var/www/certbot:ro` vào service `web` trong `docker-compose.yml`.
-4. Đặt `COOKIE_SECURE=true` trong `.env` và chạy `docker compose up -d --build`.
-
-> Khi bắt đầu triển khai HSTS trên production, nên thử `max-age=300` trước, sau khi xác nhận HTTPS ổn định mới tăng lên `max-age=31536000; includeSubDomains`.
-
-## 6. Sao lưu định kỳ (Cron)
-Cấp quyền chạy cho script backup:
+## Sao lưu định kỳ (Cron)
 ```bash
 chmod +x deploy/backup.sh
 ./deploy/backup.sh
@@ -60,18 +64,12 @@ Thêm vào `crontab -e` để tự động sao lưu lúc 02:00 mỗi ngày (tự
 ```cron
 0 2 * * * cd /path/to/Web-evolve && /bin/sh deploy/backup.sh >> /var/log/evolve-backup.log 2>&1
 ```
-Bạn cũng có thể xuất/nhập bản sao JSON trực tiếp trong mục **Sao lưu** trên giao diện web (chỉ quản trị viên mới có quyền khôi phục lên máy chủ).
 
-## 7. Đặt lại mã quản trị viên khẩn cấp (CLI)
-Nếu lỡ quên mã quản trị viên, chạy trực tiếp trên VPS:
+## Đặt lại mã quản trị viên khẩn cấp (CLI)
 ```bash
 docker compose exec api node server/cli.js reset-admin-code "MAT_KHAU_MOI_MANH"
 ```
-Lệnh này cập nhật lại mã `code_admin_1` và đăng xuất toàn bộ phiên cũ.
+(Nếu chạy không dùng Docker: `node server/cli.js reset-admin-code "MAT_KHAU_MOI_MANH"`.)
 
-## 8. Nâng cấp phiên bản mới
-```bash
-git pull
-docker compose up -d --build
-```
-Dữ liệu SQLite nằm trong named volume `evolve_data`, không bị mất khi build lại container.
+## Mẫu cấu hình HTTPS bằng Nginx trong Docker
+Xem [deploy/nginx/default-ssl.conf](deploy/nginx/default-ssl.conf) nếu bạn muốn Nginx trong container xử lý SSL trực tiếp. Lưu ý đổi `include /etc/nginx/security-headers.inc;` khớp đường dẫn mount trong `docker-compose.yml`.

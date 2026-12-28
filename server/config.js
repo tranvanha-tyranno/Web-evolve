@@ -40,7 +40,7 @@ export function loadConfig(overrides = {}) {
     ? cookieSecureRaw
     : "auto";
   return {
-    port: Number(overrides.port ?? env.PORT ?? 3000),
+    port: Number(overrides.port ?? env.PORT ?? 18473),
     host: overrides.host ?? env.HOST ?? "0.0.0.0",
     dbPath: overrides.dbPath ?? env.DB_PATH ?? path.resolve("data/evolve.db"),
     adminAccessCode:
