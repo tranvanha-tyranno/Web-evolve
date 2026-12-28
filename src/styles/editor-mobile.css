@@ -1,0 +1,222 @@
+.with-icon .icon {
+  z-index: 1;
+  pointer-events: none;
+}
+.visit-day input:not(:focus) {
+  color: transparent;
+}
+.visit-day span {
+  position: absolute;
+  inset: 3px 10px 3px 42px;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  background: var(--paper);
+}
+.visit:not(:has(.route)) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+}
+.visit-day input:focus + span {
+  display: none;
+}
+@media (max-width: 1190px) {
+  .visit {
+    gap: 14px;
+    grid-template-columns: 1fr 1.2fr 1fr;
+  }
+  .segments {
+    display: none;
+  }
+  .actions .link {
+    margin-left: 0;
+  }
+  .tools {
+    gap: 8px;
+  }
+  .tools button {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 740px) {
+  .editor-head {
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .editor-head h2 {
+    font-size: 1.6rem;
+  }
+  .tools {
+    width: 100%;
+    gap: 6px;
+  }
+  .tools button {
+    flex: auto;
+    gap: 5px;
+    padding: 8px;
+    font-size: 0.9375rem;
+  }
+  .tools .primary {
+    min-width: 72px;
+  }
+  .visit {
+    grid-template-columns: 1fr 1fr;
+    padding-block: 14px;
+    gap: 12px 8px;
+  }
+  .visit:has(.route) > div:nth-child(2) {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .visit:not(:has(.route)) {
+    grid-template-columns: 1fr 1.15fr;
+  }
+  .visit label,
+  .visit .label {
+    font-size: 0.9375rem;
+  }
+  .route {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .route .icon:first-child {
+    display: none;
+  }
+  .with-icon .icon {
+    left: 9px;
+  }
+  .with-icon input {
+    padding-left: 32px;
+    padding-right: 5px;
+  }
+  .visit-day span {
+    left: 32px;
+    right: 5px;
+    white-space: nowrap;
+  }
+  .card {
+    margin-bottom: 14px;
+  }
+  .soap summary {
+    min-height: 62px;
+    gap: 8px;
+  }
+  .soap h3 {
+    font-size: 1.125rem;
+  }
+  .letter {
+    width: 32px;
+    height: 32px;
+    flex: none;
+  }
+  .sectionbody .grid2 {
+    gap: 14px;
+  }
+  .scale {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+  }
+  .actions button:not(.link),
+  .link {
+    min-height: 44px;
+  }
+  .actions {
+    gap: 6px;
+  }
+  .phase-nav {
+    gap: 0 6px;
+    justify-content: space-between;
+  }
+  .phase-nav button span,
+  .phasebar [data-click="phaseSettings"] span {
+    display: none;
+  }
+  .phasebar .sectionhead {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .phasebar .row:first-child {
+    display: contents;
+  }
+  .phasebar #stage {
+    width: 100%;
+  }
+  .phasebar .sectionhead {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .phasebar #stage {
+    grid-column: 1/-1;
+  }
+  .phasebar .row:last-child {
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .phasebar .status {
+    align-self: start;
+    margin-top: 6px;
+  }
+  .phasebar .row button {
+    border: 0;
+    color: var(--green);
+    min-width: 44px;
+  }
+  .phasebar .row button[data-click="activatePhase"] {
+    background: var(--mint);
+  }
+  .phase-nav button {
+    min-height: 44px;
+    font-size: 0.9375rem;
+  }
+  .phasebar .row button {
+    padding-inline: 8px;
+  }
+  .summary-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .savebar button {
+    flex: 1 1 100%;
+  }
+  .track-header .row {
+    max-width: 100%;
+  }
+  .track-header input {
+    flex: 1 1 146px;
+  }
+  .track-header button {
+    padding-inline: 10px;
+  }
+  #exlist .programbox {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 389px) {
+  .phasebar .row button[data-click="openPlan"] .icon {
+    display: none;
+  }
+  .phase-nav button {
+    font-size: 0.875rem;
+  }
+  .visit-day .icon {
+    display: none;
+  }
+  .visit-day span {
+    left: 8px;
+  }
+  .visit-day input {
+    padding-left: 6px;
+  }
+  .visit label,
+  .visit .label {
+    font-size: 0.875rem;
+  }
+  .route {
+    font-size: 0.9375rem;
+  }
+  .tools button:not(.primary) .icon {
+    display: none;
+  }
+  .actions button:not(.link) {
+    padding-inline: 8px;
+  }
+}

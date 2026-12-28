@@ -1,0 +1,53 @@
+::view-transition-new(root),
+::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-group(root) {
+  animation-duration: 0.3s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .page-enter {
+    animation: appear 0.18s ease-out;
+  }
+  dialog[open] {
+    animation: appear 0.16s ease-out;
+  }
+  dialog.drawer[open] {
+    animation-name: slide;
+    --from: 30px;
+  }
+  dialog.drawer.left[open] {
+    --from: -30px;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  @keyframes slide {
+    from {
+      opacity: 0;
+      transform: translateX(var(--from));
+    }
+  }
+  .soap summary > .icon {
+    transition: transform 0.18s;
+  }
+  .tabs button,
+  .recent-note {
+    transition:
+      color 0.15s,
+      background-color 0.15s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

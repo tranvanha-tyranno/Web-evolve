@@ -1,0 +1,169 @@
+dialog {
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  width: min(540px, 94%);
+  background: var(--paper);
+  padding: 28px;
+  color: var(--ink);
+  box-shadow: 0 20px 80px #06282538;
+  max-height: 92dvh;
+}
+dialog::backdrop {
+  background: #071e27a1;
+  backdrop-filter: blur(2px);
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog h2 {
+  margin: 4px 36px 20px 0;
+}
+.close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+.compact {
+  max-width: 370px;
+}
+.drawer {
+  width: min(430px, 96%);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  border-radius: 0;
+  padding: 26px;
+}
+.left {
+  margin: 0 auto 0 0;
+}
+.choices {
+  display: flex;
+  gap: 8px;
+}
+.choices button {
+  flex-direction: column;
+  flex: 1;
+  padding: 16px 4px;
+}
+button[aria-pressed="true"] {
+  border-color: var(--green);
+  color: var(--green);
+  background: var(--mint);
+}
+.search {
+  position: relative;
+}
+.search input {
+  padding-left: 40px;
+}
+.search .icon {
+  position: absolute;
+  left: 14px;
+  top: 13px;
+  color: var(--muted);
+}
+.person {
+  display: flex;
+  justify-content: flex-start;
+  text-align: left;
+  width: 100%;
+  border-color: transparent;
+  padding: 12px;
+  margin: 6px 0;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.person span:not(.avatar) {
+  flex: 1;
+}
+.person small {
+  margin-top: 5px;
+  font-size: .875rem;
+  font-weight: 450;
+}
+.avatar {
+  width: 40px;
+  height: 40px;
+}
+.backup,
+.recent {
+  margin-top: 28px;
+  border-top: 1px solid var(--border);
+  padding-top: 24px;
+}
+.backup p {
+  margin: 8px 0 16px;
+  color: var(--muted);
+}
+#patients {
+  margin-block: 16px;
+}
+.notice {
+  padding: 12px;
+  background: var(--warnbg);
+  color: var(--warning);
+  border-radius: 10px;
+  font-size: .9375rem;
+  margin-bottom: 16px;
+}
+.stats,
+.grid2,
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-block: 16px;
+}
+.grid2 .field + .field {
+  margin-top: 0;
+}
+.stats > div,
+.summary-stat {
+  background: var(--tint);
+  border-radius: 10px;
+  padding: 12px;
+}
+.stats strong,
+.summary-stat strong {
+  font-size: 18px;
+}
+.chart {
+  margin-block: 12px 20px;
+}
+.chart svg {
+  width: 100%;
+}
+.chart text {
+  fill: var(--muted);
+}
+.chart polyline {
+  stroke: var(--green);
+}
+.chart circle {
+  fill: var(--green);
+}
+.chart line {
+  stroke: var(--control);
+}
+footer {
+  justify-content: flex-end;
+  margin-top: 24px;
+}
+#toast {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid #fff3;
+  background: #103b36;
+  padding: 12px 20px;
+  border-radius: 12px;
+  color: white;
+  z-index: 30;
+  box-shadow: 0 6px 28px #103d3b26;
+  max-width: 90vw;
+  width: max-content;
+  pointer-events: none;
+}

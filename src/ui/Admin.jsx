@@ -1,0 +1,533 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  ShieldCheck,
+  RefreshCw,
+  Plus,
+  KeyRound,
+  Lock,
+  Unlock,
+  Trash2,
+  Eye,
+  EyeOff,
+  LogOut,
+  UsersRound,
+  Database,
+  FileText,
+  Activity,
+} from "lucide-react";
+import {
+  adminOverview,
+  adminListCodes,
+  adminCreateCode,
+  adminUpdateCode,
+  adminDeleteCode,
+  adminListSessions,
+  adminRevokeOtherSessions,
+  adminListAudit,
+} from "../data/remote.js";
+import { isSamplePatient } from "../domain/catalog.js";
+import { patientName } from "./patients.js";
+import { toast } from "./dom.js";
+
+function formatBytes(bytes) {
+  if (!bytes) return "0 KB";
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatDateTime(iso) {
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      hour12: false,
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+export function Admin({ app, auth, render }) {
+  const [overview, setOverview] = useState(null);
+  const [codes, setCodes] = useState([]);
+  const [sessions, setSessions] = useState([]);
+  const [logs, setLogs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const [label, setLabel] = useState("");
+  const [role, setRole] = useState("physio");
+  const [newCode, setNewCode] = useState("");
+  const [showNewCode, setShowNewCode] = useState(false);
+  const [creating, setCreating] = useState(false);
+
+  const [rotatingId, setRotatingId] = useState(null);
+  const [rotateValue, setRotateValue] = useState("");
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [ov, cd, ss, au] = await Promise.all([
+        adminOverview(),
+        adminListCodes(),
+        adminListSessions(),
+        adminListAudit(50),
+      ]);
+      setOverview(ov);
+      setCodes(cd.codes || []);
+      setSessions(ss.sessions || []);
+      setLogs(au.logs || []);
+    } catch (err) {
+      setError(err?.message || "Không tải được dữ liệu quản trị.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  async function handleCreateCode(e) {
+    e.preventDefault();
+    setCreating(true);
+    try {
+      await adminCreateCode({
+        label: label.trim(),
+        role,
+        code: newCode.trim(),
+      });
+      setLabel("");
+      setNewCode("");
+      setRole("physio");
+      toast("Đã tạo mã truy cập mới.");
+      await loadAll();
+    } catch (err) {
+      toast(err?.message || "Không tạo được mã truy cập.");
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function toggleActive(item) {
+    const actionText = item.active ? "khóa" : "mở khóa";
+    if (!confirm(`Bạn muốn ${actionText} mã "${item.label}"?`)) return;
+    try {
+      await adminUpdateCode(item.id, { active: !item.active });
+      toast(`Đã ${actionText} mã truy cập.`);
+      await loadAll();
+    } catch (err) {
+      toast(err?.message || "Không cập nhật được mã truy cập.");
+    }
+  }
+
+  async function submitRotate(item) {
+    const clean = rotateValue.trim();
+    if (clean.length < 6) {
+      toast("Mã mới phải có ít nhất 6 ký tự.");
+      return;
+    }
+    try {
+      await adminUpdateCode(item.id, { code: clean });
+      setRotatingId(null);
+      setRotateValue("");
+      toast(`Đã đổi mã cho "${item.label}".`);
+      await loadAll();
+    } catch (err) {
+      toast(err?.message || "Không đổi được mã truy cập.");
+    }
+  }
+
+  async function removeCode(item) {
+    if (!confirm(`Xóa vĩnh viễn mã truy cập "${item.label}"?`)) return;
+    try {
+      await adminDeleteCode(item.id);
+      toast("Đã xóa mã truy cập.");
+      await loadAll();
+    } catch (err) {
+      toast(err?.message || "Không xóa được mã truy cập.");
+    }
+  }
+
+  async function revokeOthers() {
+    if (!confirm("Đăng xuất toàn bộ thiết bị / phiên đăng nhập khác?")) return;
+    try {
+      const res = await adminRevokeOtherSessions();
+      toast(`Đã đăng xuất ${res.removed || 0} phiên khác.`);
+      await loadAll();
+    } catch (err) {
+      toast(err?.message || "Không thu hồi được phiên.");
+    }
+  }
+
+  async function removePatient(p) {
+    if (
+      !confirm(
+        `Xóa vĩnh viễn hồ sơ "${patientName(p)}" (${p.id})? Hành động này không thể hoàn tác.`,
+      )
+    )
+      return;
+    const ok = await auth.deletePatient(p.id);
+    if (ok) await loadAll();
+  }
+
+  const currentCodeId = auth?.user?.codeId;
+  const activeAdmins = codes.filter((c) => c.role === "admin" && c.active).length;
+
+  return (
+    <div className="admin-page">
+      <div className="sectionhead page-heading">
+        <div>
+          <span className="eyebrow">Toàn quyền quản trị</span>
+          <h2>
+            <ShieldCheck size={24} className="inline-icon" /> Quản trị hệ thống
+          </h2>
+          <p>Quản lý mã truy cập, hồ sơ bệnh nhân, phiên đăng nhập và nhật ký.</p>
+        </div>
+        <button className="soft" onClick={loadAll} disabled={loading}>
+          <RefreshCw size={18} />
+          Làm mới
+        </button>
+      </div>
+
+      {error && (
+        <div className="notice" role="alert">
+          {error}
+        </div>
+      )}
+
+      <section className="admin-stats" aria-label="Thống kê hệ thống">
+        <div className="card stat-card">
+          <UsersRound size={20} />
+          <strong>{overview ? overview.totalPatients : "—"}</strong>
+          <small>
+            Hồ sơ ({overview ? `${overview.realPatients} thật · ${overview.samplePatients} mẫu` : "…"})
+          </small>
+        </div>
+        <div className="card stat-card">
+          <FileText size={20} />
+          <strong>{overview ? overview.totalNotes : "—"}</strong>
+          <small>Ghi chú lâm sàng</small>
+        </div>
+        <div className="card stat-card">
+          <Activity size={20} />
+          <strong>{overview ? overview.activeSessions : "—"}</strong>
+          <small>Phiên đang hoạt động</small>
+        </div>
+        <div className="card stat-card">
+          <Database size={20} />
+          <strong>{overview ? formatBytes(overview.dbSizeBytes) : "—"}</strong>
+          <small>CSDL · v{overview?.dataVersion ?? "—"}</small>
+        </div>
+      </section>
+
+      <section className="card admin-section">
+        <div className="sectionhead">
+          <div>
+            <h3>Mã truy cập</h3>
+            <p>Mã được băm bảo mật bằng scrypt, không lưu dạng rõ.</p>
+          </div>
+          <span className="status">{codes.filter((c) => c.active).length} đang bật</span>
+        </div>
+
+        <form className="admin-code-form" onSubmit={handleCreateCode}>
+          <div className="field">
+            <label htmlFor="new-code-label">Tên / mô tả</label>
+            <input
+              id="new-code-label"
+              required
+              placeholder="Ví dụ: KTV Lan"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="new-code-role">Quyền hạn</label>
+            <select
+              id="new-code-role"
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+            >
+              <option value="physio">Chuyên viên (physio)</option>
+              <option value="admin">Quản trị viên (admin)</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="new-code-secret">Mã truy cập (≥ 6 ký tự)</label>
+            <div className="password-field">
+              <input
+                id="new-code-secret"
+                type={showNewCode ? "text" : "password"}
+                autoComplete="new-password"
+                spellCheck={false}
+                required
+                minLength={6}
+                placeholder="Nhập mã mới"
+                value={newCode}
+                onChange={(e) => setNewCode(e.target.value)}
+              />
+              <button
+                type="button"
+                className="bare toggle-secret"
+                aria-label={showNewCode ? "Ẩn mã mới" : "Hiện mã mới"}
+                onClick={() => setShowNewCode((v) => !v)}
+              >
+                {showNewCode ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
+          </div>
+          <button type="submit" className="primary" disabled={creating}>
+            <Plus size={18} />
+            Thêm mã
+          </button>
+        </form>
+
+        <div className="tablewrap">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Tên</th>
+                <th>Quyền</th>
+                <th>Gợi ý</th>
+                <th>Trạng thái</th>
+                <th>Lần cuối</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {codes.map((item) => {
+                const isSelf = item.id === currentCodeId;
+                const isLastAdmin = item.role === "admin" && item.active && activeAdmins <= 1;
+                return (
+                  <tr key={item.id}>
+                    <td>
+                      <strong>{item.label}</strong>
+                      {isSelf && <span className="sample-pill">Đang dùng</span>}
+                    </td>
+                    <td>
+                      <span className={`role-badge ${item.role}`}>
+                        {item.role === "admin" ? "Quản trị" : "Chuyên viên"}
+                      </span>
+                    </td>
+                    <td>
+                      <code>{item.codeHint}</code>
+                    </td>
+                    <td>{item.active ? "Hoạt động" : "Đã khóa"}</td>
+                    <td>{formatDateTime(item.lastUsedAt)}</td>
+                    <td>
+                      <div className="row admin-actions">
+                        <button
+                          type="button"
+                          className="small soft"
+                          onClick={() => {
+                            setRotatingId(rotatingId === item.id ? null : item.id);
+                            setRotateValue("");
+                          }}
+                        >
+                          <KeyRound size={15} />
+                          Đổi mã
+                        </button>
+                        <button
+                          type="button"
+                          className="small"
+                          disabled={isSelf || isLastAdmin}
+                          onClick={() => toggleActive(item)}
+                        >
+                          {item.active ? <Lock size={15} /> : <Unlock size={15} />}
+                          {item.active ? "Khóa" : "Mở"}
+                        </button>
+                        <button
+                          type="button"
+                          className="small danger"
+                          disabled={isSelf || isLastAdmin}
+                          onClick={() => removeCode(item)}
+                        >
+                          <Trash2 size={15} />
+                          Xóa
+                        </button>
+                      </div>
+                      {rotatingId === item.id && (
+                        <div className="rotate-box">
+                          <input
+                            type="password"
+                            autoComplete="new-password"
+                            placeholder="Mã mới (≥ 6 ký tự)"
+                            value={rotateValue}
+                            onChange={(e) => setRotateValue(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            className="small primary"
+                            onClick={() => submitRotate(item)}
+                          >
+                            Lưu mã
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="card admin-section">
+        <div className="sectionhead">
+          <div>
+            <h3>Danh sách hồ sơ</h3>
+            <p>Quản lý hoặc xóa các hồ sơ mẫu khi bắt đầu sử dụng chính thức.</p>
+          </div>
+          <span className="status">{app.data.patients.length} hồ sơ</span>
+        </div>
+        <div className="tablewrap">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Bệnh nhân</th>
+                <th>Mã</th>
+                <th>Ghi chú</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {app.data.patients.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <strong>{patientName(p)}</strong>
+                    {isSamplePatient(p) && <span className="sample-pill">Mẫu</span>}
+                  </td>
+                  <td>
+                    <code>{p.id}</code>
+                  </td>
+                  <td>{p.notes?.length || 0}</td>
+                  <td>{p.status}</td>
+                  <td>
+                    <div className="row admin-actions">
+                      <button
+                        type="button"
+                        className="small soft"
+                        onClick={() => {
+                          app.selectPatient(p.id);
+                          render();
+                        }}
+                      >
+                        Mở
+                      </button>
+                      <button
+                        type="button"
+                        className="small danger"
+                        disabled={app.data.patients.length <= 1}
+                        onClick={() => removePatient(p)}
+                      >
+                        <Trash2 size={15} />
+                        Xóa
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="card admin-section">
+        <div className="sectionhead">
+          <div>
+            <h3>Phiên đăng nhập</h3>
+            <p>Các thiết bị đang giữ phiên đăng nhập hợp lệ.</p>
+          </div>
+          <button
+            type="button"
+            className="small"
+            disabled={sessions.filter((s) => !s.current).length === 0}
+            onClick={revokeOthers}
+          >
+            <LogOut size={15} />
+            Đăng xuất thiết bị khác
+          </button>
+        </div>
+        <div className="tablewrap">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Mã truy cập</th>
+                <th>Quyền</th>
+                <th>IP</th>
+                <th>Hoạt động cuối</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sessions.map((s) => (
+                <tr key={s.id}>
+                  <td>
+                    <strong>{s.label}</strong>
+                    {s.current && <span className="sample-pill">Phiên này</span>}
+                  </td>
+                  <td>{s.role === "admin" ? "Quản trị" : "Chuyên viên"}</td>
+                  <td>
+                    <code>{s.ip || "—"}</code>
+                  </td>
+                  <td>{formatDateTime(s.lastSeenAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="card admin-section">
+        <div className="sectionhead">
+          <div>
+            <h3>Nhật ký hoạt động</h3>
+            <p>50 sự kiện bảo mật và quản trị gần nhất.</p>
+          </div>
+        </div>
+        <div className="tablewrap">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Thời gian</th>
+                <th>Người thực hiện</th>
+                <th>Hành động</th>
+                <th>Chi tiết</th>
+                <th>IP</th>
+              </tr>
+            </thead>
+            <tbody>
+              {logs.map((log) => (
+                <tr key={log.id}>
+                  <td>{formatDateTime(log.at)}</td>
+                  <td>{log.actorLabel || "—"}</td>
+                  <td>
+                    <code>{log.action}</code>
+                  </td>
+                  <td>{log.detail}</td>
+                  <td>
+                    <code>{log.ip || "—"}</code>
+                  </td>
+                </tr>
+              ))}
+              {!logs.length && (
+                <tr>
+                  <td colSpan={5} className="empty">
+                    Chưa có nhật ký.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}

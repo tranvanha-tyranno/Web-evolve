@@ -1,0 +1,255 @@
+.auth-shell {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: var(--bg);
+  position: relative;
+}
+.auth-theme {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 1px solid var(--border);
+}
+.auth-card {
+  width: min(440px, 100%);
+  padding: 32px 28px;
+}
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 810;
+  letter-spacing: -1.4px;
+  font-size: 1.85rem;
+  line-height: 1;
+  margin-bottom: 24px;
+}
+.auth-brand img {
+  width: 34px;
+  height: 48px;
+  object-fit: contain;
+}
+.auth-brand span {
+  color: #13b699;
+}
+.auth-brand small {
+  font-size: 0.58rem;
+  letter-spacing: 1.55px;
+  font-weight: 700;
+  margin-top: 6px;
+  color: var(--green);
+}
+.auth-card h1 {
+  font-size: 1.5rem;
+  margin-bottom: 6px;
+}
+.auth-lead {
+  margin-bottom: 22px;
+}
+.auth-form {
+  display: grid;
+  gap: 16px;
+}
+.password-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.password-field input {
+  padding-right: 46px;
+}
+.password-field .field-icon {
+  position: absolute;
+  left: 13px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.password-field:has(.field-icon) input {
+  padding-left: 40px;
+}
+.toggle-secret {
+  position: absolute;
+  right: 2px;
+  width: 40px;
+  min-height: 40px;
+  border-radius: 8px;
+}
+.auth-alert {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--warnbg);
+  color: var(--warning);
+  font-size: 0.9375rem;
+}
+.auth-error-icon {
+  color: #c34235;
+  margin-bottom: 12px;
+}
+.sample-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  background: var(--warnbg);
+  color: var(--warning);
+  vertical-align: middle;
+}
+.sidebar-user {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+.sidebar-user-meta {
+  padding: 0 12px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.sidebar-user-meta strong {
+  color: var(--ink);
+  display: block;
+  font-size: 0.875rem;
+}
+.sidebar-logout {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 10px 14px;
+  min-height: 42px;
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+.sidebar-logout:hover {
+  color: #c34235;
+  background: var(--tint);
+  border-color: transparent;
+}
+.is-compact #context .sidebar-user-meta,
+.is-compact #context .sidebar-logout span {
+  display: none;
+}
+.is-compact #context .sidebar-logout {
+  justify-content: center;
+  padding-inline: 0;
+}
+.profile-delete {
+  margin-right: auto;
+}
+.sync-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.inline-icon {
+  vertical-align: -4px;
+  margin-right: 4px;
+  color: var(--green);
+}
+.admin-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.stat-card {
+  display: grid;
+  gap: 6px;
+  padding: 18px;
+}
+.stat-card svg {
+  color: var(--green);
+}
+.stat-card strong {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+.admin-section {
+  margin-bottom: 20px;
+}
+.admin-code-form {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.2fr) minmax(150px, 1fr) minmax(170px, 1.2fr) auto;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 20px;
+}
+.admin-code-form .field + .field {
+  margin-top: 0;
+}
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 640px;
+}
+.admin-table th,
+.admin-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.admin-table th {
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 640;
+}
+.admin-table code {
+  font-size: 0.875rem;
+  background: var(--tint);
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.role-badge {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 640;
+  background: var(--tint);
+  color: var(--ink);
+}
+.role-badge.admin {
+  background: var(--mint);
+  color: var(--green);
+}
+.admin-actions {
+  gap: 6px;
+}
+.rotate-box {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.rotate-box input {
+  width: 170px;
+  min-height: 36px;
+  padding: 6px 10px;
+}
+@media (max-width: 960px) {
+  .admin-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-code-form {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 520px) {
+  .auth-card {
+    padding: 24px 18px;
+  }
+  .admin-stats {
+    grid-template-columns: 1fr;
+  }
+}

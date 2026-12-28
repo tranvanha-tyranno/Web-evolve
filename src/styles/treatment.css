@@ -1,0 +1,145 @@
+.programbox {
+  background: var(--tint);
+  border: 1px solid var(--border);
+  padding: 14px;
+  margin-top: 12px;
+  border-radius: 10px;
+}
+.programbox p {
+  color: var(--muted);
+  margin-top: 4px;
+}
+#programs {
+  margin-bottom: 18px;
+}
+.plan-list {
+  margin: 12px 0;
+}
+.plan-list label {
+  display: flex;
+  gap: 12px;
+  padding: 10px;
+  align-items: center;
+  margin: 0;
+  cursor: pointer;
+}
+.plan-list label:hover {
+  background: var(--tint);
+}
+.plan-list small {
+  font-weight: 400;
+}
+.plan-list label + label,
+.record {
+  border-top: 1px solid var(--border);
+}
+.record {
+  padding: 18px 0;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.record h3 {
+  margin: 5px 0;
+}
+.record p {
+  color: var(--muted);
+  white-space: pre-line;
+}
+.record > div:first-child {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.record:last-child {
+  padding-bottom: 0;
+}
+#filter,
+#stage {
+  width: auto;
+}
+#stage {
+  font-weight: 650;
+  color: var(--green);
+}
+.phasebar .sectionhead {
+  margin-bottom: 10px;
+}
+.phase-nav {
+  gap: 24px;
+}
+.phase-nav button {
+  min-height: 52px;
+}
+.summary-grid {
+  grid-template-columns: repeat(3, 1fr);
+}
+.tablewrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.tablewrap table,
+.phase-report-summary table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 1rem;
+  min-width: 520px;
+}
+.tablewrap th,
+.tablewrap td {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+.tablewrap th {
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--tint);
+}
+.tablewrap tr:last-child td {
+  border-bottom: 0;
+}
+.track-matrix td {
+  min-width: 195px;
+  border-right: 1px solid var(--border);
+}
+.track-matrix td.done {
+  background: var(--mint);
+}
+.track-matrix td.changed {
+  background: var(--warnbg);
+}
+.track-matrix input,
+.track-matrix select {
+  margin-top: 6px;
+}
+.track-matrix td:first-child {
+  background: var(--paper);
+  width: 220px;
+}
+.tablewrap table.measures {
+  min-width: 660px;
+  margin-top: 14px;
+}
+.measures td:nth-child(2) {
+  width: 38%;
+}
+.measures td:nth-child(3) {
+  width: 18%;
+}
+.phase-report-summary p {
+  margin: 6px 0 12px;
+}
+#exlist .programbox {
+  margin-bottom: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+#exlist .sectionhead {
+  grid-column: 1/-1;
+  margin: 0;
+}
+#exlist .field {
+  margin: 0;
+}

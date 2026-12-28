@@ -1,0 +1,58 @@
+.pain-panel select { margin-top: 14px; font-size: 1rem; font-weight: 560; text-overflow: ellipsis; }
+.pain-panel .empty, .text-reading { margin-top: 16px; }
+.text-reading strong { font-size: 1.25rem; }
+.plot { grid-template-columns: fit-content(30%) minmax(0, 1fr); gap: 10px; }
+.plot .axis { text-align: right; font-variant-numeric: tabular-nums; }
+.axis span { min-height: 20px; }
+.journey-grid { grid-template-columns: minmax(310px, 0.85fr) minmax(0, 1.45fr); }
+.journey-grid .milestone { padding: 12px 10px; display: flex; }
+.journey-grid .milestone-state { display: block; margin-top: 4px; text-align: left; }
+.journey-grid .milestone-state small { display: inline; margin-left: 8px; }
+.journey-grid .milestone-copy { min-width: 0; }
+.all-results { width: 100%; margin-top: 16px; justify-content: space-between; }
+.journey [aria-pressed=true] { border-color: var(--green); background: var(--mint); color: var(--green); }
+.milestone[aria-pressed=true] .step-icon { background: var(--button); color: white; }
+#phase-results { scroll-margin-top: calc(var(--header-height) + 12px); min-width: 0; }
+.results-card { container-type: inline-size; }
+.results-card .sectionhead { gap: 10px; margin-bottom: 14px; }
+.results-card .sectionhead h3 { margin-top: 4px; }
+.results-card .result-schedule { display: none; }
+.result-legend { display: flex; align-items: center; gap: 8px; color: var(--muted); background: var(--tint); padding: 10px; border-radius: 9px; margin-bottom: 8px; font-size: .875rem; }
+.result-legend svg, .result-values svg { flex: none; }
+.result-row + .result-row { border-top: 1px solid var(--border); }
+.result-row summary { display: grid; align-items: center; gap: 7px 12px; grid-template-columns: minmax(0, 1fr) minmax(102px, auto) 18px; padding: 16px 4px; cursor: pointer; font-size: 1rem; list-style: none; }
+.result-row summary::-webkit-details-marker { display: none; }
+.result-row summary:hover, .result-row[open] summary { color: var(--green); }
+.result-row summary > svg { grid-area: 1 / 3 / 3; color: var(--muted); }
+.result-row[open] summary > svg { transform: rotate(180deg); }
+.result-name { font-weight: 610; }
+.result-values { display: flex; gap: 5px 10px; align-items: center; flex-wrap: wrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+.result-values strong { color: var(--ink); }
+.result-change { grid-area: 1 / 2 / 3; justify-self: end; padding: 4px 9px; border-radius: 7px; background: var(--mint); color: var(--green); font-weight: 580; font-size: .875rem; }
+.result-detail { padding: 0 6px 12px; }
+.result-detail .pain-metric { display: none; }
+.result-detail .plot { margin-bottom: 14px; }
+.readings { display: grid; gap: 6px; padding: 0; margin: 10px 0 0; list-style: none; font-size: .9375rem; max-height: 190px; overflow-y: auto; }
+.readings li { display: flex; gap: 8px; justify-content: space-between; padding: 6px 10px; border-radius: 7px; background: var(--tint); }
+.readings time { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+.readings strong { text-align: right; }
+@container (max-width: 430px) {
+  .result-row summary { grid-template-columns: minmax(0, 1fr) 18px; padding-inline: 0; }
+  .result-row summary > svg { grid-area: 1 / 2; }
+  .result-change { grid-area: 3 / 1; justify-self: start; }
+  .result-values { grid-column: 1/-1; }
+}
+@media (max-width: 900px) {
+  .milestone .result-schedule { display: none; }
+  .results-card .result-schedule { display: block; margin-top: 6px; }
+  .results-card .result-schedule small { font-size: .875rem; }
+  .journey-grid { grid-template-columns: minmax(0, 1fr); }
+  .journey-grid .journey { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); column-gap: 8px; }
+  .journey h3 { grid-column: 1/-1; }
+  .journey-grid .milestone, .journey-grid .all-results { margin-top: 9px; padding: 10px; justify-content: flex-start; align-items: flex-start; }
+  .journey-grid .milestone > svg, .journey-grid .all-results > svg { display: none; }
+  .journey-grid .all-results { align-items: center; justify-content: center; }
+  .journey-grid .milestone { flex-direction: column; text-align: left; font-size: .9375rem; }
+  .journey-grid .milestone-copy small { font-size: .8125rem; }
+  .journey-grid .milestone-copy { overflow-wrap: anywhere; }
+}

@@ -1,0 +1,11 @@
+/node_modules
+/dist
+/output
+/data
+/.git
+/.superpowers
+/docs
+/tests
+/.env
+/.tmp-static-dist
+*.log

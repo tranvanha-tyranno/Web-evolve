@@ -1,0 +1,7 @@
+/node_modules/
+/dist/
+/output/
+/.superpowers/
+/data/
+/.env
+/.tmp-static-dist/
